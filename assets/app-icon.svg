@@ -1,0 +1,45 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgGrad" x1="128" y1="16" x2="128" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2F3440"/>
+      <stop offset="52%" stop-color="#1C1F27"/>
+      <stop offset="100%" stop-color="#111318"/>
+    </linearGradient>
+    <radialGradient id="studioAura" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#1A8CFF" stop-opacity="0.34"/>
+      <stop offset="65%" stop-color="#0A84FF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0A84FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rimGrad" x1="128" y1="16" x2="128" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="podPearl" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#F2F4F8"/>
+      <stop offset="100%" stop-color="#CCD2DF"/>
+    </linearGradient>
+    <linearGradient id="chromeTip" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#B0B7C5"/>
+      <stop offset="48%" stop-color="#EFF2F7"/>
+      <stop offset="100%" stop-color="#8A92A0"/>
+    </linearGradient>
+  </defs>
+  <!-- macOS Sequoia Squircle -->
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#bgGrad)" stroke="url(#rimGrad)" stroke-width="1.5"/>
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#studioAura)"/>
+  <!-- Left AirPod 4 -->
+  <g>
+    <path d="M84 74C65 74 52 86.5 52 103.5C52 120 64.5 131.5 81.5 132L92 132.5V186C92 192.6 97.4 198 104 198C110.6 198 116 192.6 116 186V105.5C116 87.5 102.5 74 84 74Z" fill="url(#podPearl)"/>
+    <ellipse cx="69" cy="103" rx="7.2" ry="11.5" fill="#1C1F26"/>
+    <rect x="100" y="88" width="7.2" height="15" rx="3.6" fill="#252932" opacity="0.78"/>
+    <path d="M93.5 187.5C95.2 193.2 99.1 196.8 104 196.8C108.9 196.8 112.8 193.2 114.5 187.5H93.5Z" fill="url(#chromeTip)"/>
+  </g>
+  <!-- Right AirPod 4 -->
+  <g>
+    <path d="M172 74C191 74 204 86.5 204 103.5C204 120 191.5 131.5 174.5 132L164 132.5V186C164 192.6 158.6 198 152 198C145.4 198 140 192.6 140 186V105.5C140 87.5 153.5 74 172 74Z" fill="url(#podPearl)"/>
+    <ellipse cx="187" cy="103" rx="7.2" ry="11.5" fill="#1C1F26"/>
+    <rect x="148.8" y="88" width="7.2" height="15" rx="3.6" fill="#252932" opacity="0.78"/>
+    <path d="M141.5 187.5C143.2 193.2 147.1 196.8 152 196.8C156.9 196.8 160.8 193.2 162.5 187.5H141.5Z" fill="url(#chromeTip)"/>
+  </g>
+</svg>

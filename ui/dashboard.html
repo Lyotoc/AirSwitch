@@ -1,0 +1,1642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AirSwitch</title>
+<style>
+  :root {
+    --canvas-base: #F2F2F7;
+    --canvas-bg: radial-gradient(120% 90% at 50% -10%, #FFFFFF 0%, #F4F5F8 52%, #ECEEF3 100%);
+    --surface: rgba(255, 255, 255, 0.84);
+    --surface-solid: #FFFFFF;
+    --surface-inset: rgba(118, 118, 128, 0.085);
+    --surface-hover: rgba(118, 118, 128, 0.145);
+    --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    --border-hairline: rgba(0, 0, 0, 0.065);
+    --separator: rgba(60, 60, 67, 0.11);
+    --text-primary: #1D1D1F;
+    --text-secondary: #6E6E73;
+    --text-tertiary: #86868B;
+    --accent: #0071E3;
+    --accent-grad: linear-gradient(180deg, #1987FF 0%, #0071E3 100%);
+    --accent-grad-hover: linear-gradient(180deg, #2791FF 0%, #0066CC 100%);
+    --accent-soft: rgba(0, 122, 255, 0.11);
+    --green: #30C856;
+    --green-soft: rgba(52, 199, 89, 0.13);
+    --red: #FF3B30;
+    --red-soft: rgba(255, 59, 48, 0.11);
+    --amber: #FF9500;
+    --ring-track: rgba(120, 120, 128, 0.13);
+    --ring-inner: rgba(255, 255, 255, 0.55);
+    --seg-bg: rgba(118, 118, 128, 0.115);
+    --seg-active: #FFFFFF;
+    --seg-shadow: 0 3px 8px rgba(0, 0, 0, 0.09), 0 0.5px 1.5px rgba(0, 0, 0, 0.06);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 10px 30px rgba(0, 0, 0, 0.045);
+    --hero-halo: radial-gradient(circle, rgba(0, 122, 255, 0.09) 0%, rgba(0, 122, 255, 0) 70%);
+    --hero-halo-online: radial-gradient(circle, rgba(52, 199, 89, 0.14) 0%, rgba(52, 199, 89, 0) 70%);
+    --switch-off: rgba(120, 120, 128, 0.25);
+    --code-bg: rgba(118, 118, 128, 0.08);
+    --code-text: #1D1D1F;
+    --hud-bg: rgba(28, 28, 30, 0.86);
+    --hud-text: #FFFFFF;
+    --mode-tray: rgba(118, 118, 128, 0.09);
+    --mode-active-bg: #FFFFFF;
+    --mode-active-text: #0071E3;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --canvas-base: #111113;
+      --canvas-bg: radial-gradient(110% 80% at 50% -15%, #232329 0%, #141417 50%, #0E0E10 100%);
+      --surface: rgba(36, 36, 40, 0.78);
+      --surface-solid: #1E1E21;
+      --surface-inset: rgba(255, 255, 255, 0.07);
+      --surface-hover: rgba(255, 255, 255, 0.12);
+      --specular-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+      --border-hairline: rgba(255, 255, 255, 0.08);
+      --separator: rgba(255, 255, 255, 0.085);
+      --text-primary: #F5F5F7;
+      --text-secondary: #A1A1A6;
+      --text-tertiary: #6E6E73;
+      --accent: #0A84FF;
+      --accent-grad: linear-gradient(180deg, #2190FF 0%, #0A84FF 100%);
+      --accent-grad-hover: linear-gradient(180deg, #369BFF 0%, #158BFF 100%);
+      --accent-soft: rgba(10, 132, 255, 0.18);
+      --green: #30D158;
+      --green-soft: rgba(48, 209, 88, 0.16);
+      --red: #FF453A;
+      --red-soft: rgba(255, 69, 58, 0.17);
+      --amber: #FF9F0A;
+      --ring-track: rgba(255, 255, 255, 0.10);
+      --ring-inner: rgba(255, 255, 255, 0.03);
+      --seg-bg: rgba(255, 255, 255, 0.08);
+      --seg-active: rgba(255, 255, 255, 0.16);
+      --seg-shadow: 0 3px 10px rgba(0, 0, 0, 0.38), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+      --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.25), 0 12px 32px rgba(0, 0, 0, 0.28);
+      --hero-halo: radial-gradient(circle, rgba(10, 132, 255, 0.16) 0%, rgba(10, 132, 255, 0) 70%);
+      --hero-halo-online: radial-gradient(circle, rgba(48, 209, 88, 0.18) 0%, rgba(48, 209, 88, 0) 70%);
+      --switch-off: rgba(120, 120, 128, 0.42);
+      --code-bg: rgba(0, 0, 0, 0.28);
+      --code-text: #E5E5EA;
+      --hud-bg: rgba(245, 245, 247, 0.92);
+      --hud-text: #161618;
+      --mode-tray: rgba(255, 255, 255, 0.06);
+      --mode-active-bg: rgba(255, 255, 255, 0.15);
+      --mode-active-text: #FFFFFF;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --canvas-base: #111113;
+    --canvas-bg: radial-gradient(110% 80% at 50% -15%, #232329 0%, #141417 50%, #0E0E10 100%);
+    --surface: rgba(36, 36, 40, 0.78);
+    --surface-solid: #1E1E21;
+    --surface-inset: rgba(255, 255, 255, 0.07);
+    --surface-hover: rgba(255, 255, 255, 0.12);
+    --specular-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+    --border-hairline: rgba(255, 255, 255, 0.08);
+    --separator: rgba(255, 255, 255, 0.085);
+    --text-primary: #F5F5F7;
+    --text-secondary: #A1A1A6;
+    --text-tertiary: #6E6E73;
+    --accent: #0A84FF;
+    --accent-grad: linear-gradient(180deg, #2190FF 0%, #0A84FF 100%);
+    --accent-grad-hover: linear-gradient(180deg, #369BFF 0%, #158BFF 100%);
+    --accent-soft: rgba(10, 132, 255, 0.18);
+    --green: #30D158;
+    --green-soft: rgba(48, 209, 88, 0.16);
+    --red: #FF453A;
+    --red-soft: rgba(255, 69, 58, 0.17);
+    --amber: #FF9F0A;
+    --ring-track: rgba(255, 255, 255, 0.10);
+    --ring-inner: rgba(255, 255, 255, 0.03);
+    --seg-bg: rgba(255, 255, 255, 0.08);
+    --seg-active: rgba(255, 255, 255, 0.16);
+    --seg-shadow: 0 3px 10px rgba(0, 0, 0, 0.38), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+    --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.25), 0 12px 32px rgba(0, 0, 0, 0.28);
+    --hero-halo: radial-gradient(circle, rgba(10, 132, 255, 0.16) 0%, rgba(10, 132, 255, 0) 70%);
+    --hero-halo-online: radial-gradient(circle, rgba(48, 209, 88, 0.18) 0%, rgba(48, 209, 88, 0) 70%);
+    --switch-off: rgba(120, 120, 128, 0.42);
+    --code-bg: rgba(0, 0, 0, 0.28);
+    --code-text: #E5E5EA;
+    --hud-bg: rgba(245, 245, 247, 0.92);
+    --hud-text: #161618;
+    --mode-tray: rgba(255, 255, 255, 0.06);
+    --mode-active-bg: rgba(255, 255, 255, 0.15);
+    --mode-active-text: #FFFFFF;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--canvas-bg);
+    background-color: var(--canvas-base);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  .app-shell {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* macOS Top Sliding Segmented Control */
+  .topbar {
+    padding: 14px 20px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .top-segmented {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: var(--seg-bg);
+    padding: 3px;
+    border-radius: 11px;
+    width: 100%;
+    max-width: 288px;
+    backdrop-filter: blur(16px);
+  }
+
+  .seg-thumb {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    width: calc((100% - 6px) / 3);
+    border-radius: 8.5px;
+    background: var(--seg-active);
+    box-shadow: var(--seg-shadow);
+    transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    pointer-events: none;
+  }
+
+  .top-seg-btn {
+    position: relative;
+    z-index: 1;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 560;
+    letter-spacing: -0.01em;
+    padding: 5.5px 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: color 0.18s ease;
+  }
+
+  .top-seg-btn:hover { color: var(--text-primary); }
+  .top-seg-btn.active { color: var(--text-primary); font-weight: 620; }
+
+  /* Scroll Area */
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 20px 26px;
+  }
+  .content::-webkit-scrollbar { width: 5px; }
+  .content::-webkit-scrollbar-thumb {
+    background: rgba(128, 128, 128, 0.22);
+    border-radius: 99px;
+  }
+  .content::-webkit-scrollbar-track { background: transparent; }
+
+  .tab-view {
+    display: none;
+    max-width: 456px;
+    margin: 0 auto;
+    animation: viewFade 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .tab-view.active { display: block; }
+
+  @keyframes viewFade {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Glass Surface Base */
+  .glass-card {
+    background: var(--surface);
+    border: 0.5px solid var(--border-hairline);
+    box-shadow: var(--specular-top), var(--card-shadow);
+    backdrop-filter: saturate(180%) blur(24px);
+    -webkit-backdrop-filter: saturate(180%) blur(24px);
+  }
+
+  /* Hero Device Card */
+  .hero-card {
+    border-radius: 24px;
+    padding: 16px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .hero-halo {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 260px;
+    height: 150px;
+    background: var(--hero-halo);
+    pointer-events: none;
+    transition: background 0.4s ease;
+  }
+  .hero-card.is-online .hero-halo { background: var(--hero-halo-online); }
+
+  .hero-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+    z-index: 2;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6.5px;
+    font-size: 11.5px;
+    font-weight: 560;
+    padding: 4px 11px 4px 9px;
+    border-radius: 99px;
+    background: var(--surface-inset);
+    color: var(--text-secondary);
+    transition: background 0.25s, color 0.25s;
+  }
+  .status-pill.online {
+    background: var(--green-soft);
+    color: var(--green);
+  }
+
+  .status-dot {
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    background: var(--text-tertiary);
+    position: relative;
+  }
+  .status-pill.online .status-dot {
+    background: var(--green);
+    box-shadow: 0 0 8px rgba(48, 209, 88, 0.75);
+  }
+  .status-pill.online .status-dot::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 1.5px solid var(--green);
+    opacity: 0;
+    animation: pulseRing 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+  @keyframes pulseRing {
+    0% { transform: scale(0.75); opacity: 0.7; }
+    100% { transform: scale(1.9); opacity: 0; }
+  }
+
+  .icon-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: var(--surface-inset);
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.16s, color 0.16s, transform 0.16s;
+  }
+  .icon-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+  .icon-btn:active { transform: scale(0.92); }
+  .icon-btn.spinning svg { animation: spinOnce 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+  @keyframes spinOnce {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  .icon-btn svg { width: 13.5px; height: 13.5px; }
+
+  .art-stage {
+    position: relative;
+    z-index: 2;
+    margin: 2px 0 8px;
+    transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .art-stage:hover { transform: translateY(-2px); }
+
+  .airpods-art {
+    width: 204px;
+    height: 102px;
+    display: block;
+  }
+
+  .device-title {
+    position: relative;
+    z-index: 2;
+    font-size: 20px;
+    font-weight: 660;
+    letter-spacing: -0.025em;
+    color: var(--text-primary);
+  }
+
+  .device-meta {
+    position: relative;
+    z-index: 2;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.005em;
+  }
+
+  /* Primary Contextual Action */
+  .action-stack {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .btn-hero {
+    width: 100%;
+    height: 44px;
+    border: none;
+    border-radius: 14px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease, opacity 0.15s;
+  }
+  .btn-hero:active { transform: scale(0.982); }
+  .btn-hero.connect {
+    background: var(--accent-grad);
+    color: #FFFFFF;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 14px rgba(0, 113, 227, 0.28);
+  }
+  .btn-hero.connect:hover {
+    background: var(--accent-grad-hover);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 6px 18px rgba(0, 113, 227, 0.36);
+  }
+  .btn-hero.release {
+    background: var(--red-soft);
+    color: var(--red);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+  }
+  .btn-hero.release:hover { background: rgba(255, 59, 48, 0.19); }
+
+  .secondary-links {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+  }
+  .link-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-tertiary);
+    font-size: 11.5px;
+    font-weight: 520;
+    cursor: pointer;
+    padding: 3px 8px;
+    border-radius: 99px;
+    transition: color 0.15s, background 0.15s;
+  }
+  .link-btn:hover { color: var(--accent); background: var(--accent-soft); }
+
+  /* Battery Widget Card */
+  .section-card {
+    border-radius: 20px;
+    padding: 15px 16px;
+    margin-top: 12px;
+  }
+
+  .rings-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .ring-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ring-wrap {
+    position: relative;
+    width: 68px;
+    height: 68px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ring-svg {
+    width: 68px;
+    height: 68px;
+    transform: rotate(-90deg);
+  }
+  .ring-inner-disc {
+    fill: var(--ring-inner);
+  }
+  .ring-track {
+    fill: none;
+    stroke: var(--ring-track);
+    stroke-width: 4.6;
+  }
+  .ring-progress {
+    fill: none;
+    stroke: var(--green);
+    stroke-width: 4.6;
+    stroke-linecap: round;
+    stroke-dasharray: 169.65;
+    stroke-dashoffset: 169.65;
+    transition: stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.25s;
+  }
+  .ring-progress.low { stroke: var(--red); }
+  .ring-progress.mid { stroke: var(--amber); }
+
+  .ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ring-num {
+    display: inline-flex;
+    align-items: baseline;
+    font-size: 16px;
+    font-weight: 660;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+  .ring-num .unit {
+    font-size: 10px;
+    font-weight: 600;
+    margin-left: 0.5px;
+    opacity: 0.72;
+  }
+
+  .ring-bolt {
+    display: none;
+    color: var(--green);
+    margin-top: 2px;
+  }
+  .ring-bolt.show { display: flex; }
+
+  .ring-label {
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--text-primary);
+  }
+  .ring-sub {
+    font-size: 10.5px;
+    color: var(--text-tertiary);
+    margin-top: -4px;
+  }
+
+  /* Control Center Listening Mode Pill */
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2px 10px;
+  }
+  .card-head .title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+  .card-head .meta {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    font-weight: 500;
+  }
+
+  .mode-tray {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    padding: 4px;
+    border-radius: 16px;
+    background: var(--mode-tray);
+  }
+
+  .mode-btn {
+    border: none;
+    border-radius: 12.5px;
+    padding: 9px 4px 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.12s;
+  }
+  .mode-btn:hover:not(:disabled):not(.active) {
+    background: var(--surface-inset);
+    color: var(--text-primary);
+  }
+  .mode-btn:active:not(:disabled) { transform: scale(0.95); }
+  .mode-btn.active {
+    background: var(--mode-active-bg);
+    color: var(--mode-active-text);
+    box-shadow: var(--seg-shadow);
+  }
+  .mode-btn[data-mode="adaptive"].active {
+    background: linear-gradient(135deg, #0A84FF 0%, #5E5CE6 100%);
+    color: #FFFFFF;
+  }
+  .mode-btn:disabled {
+    opacity: 0.34;
+    cursor: not-allowed;
+  }
+  .mode-btn svg { width: 17px; height: 17px; }
+  .mode-btn span { font-size: 11px; font-weight: 580; }
+
+  .footnote {
+    margin-top: 9px;
+    font-size: 11px;
+    color: var(--text-tertiary);
+    line-height: 1.5;
+    padding: 0 2px;
+  }
+
+  /* Apple Inset Grouped Lists (Settings & Shortcuts) */
+  .group-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin: 15px 0 6px 12px;
+    letter-spacing: -0.005em;
+  }
+  .group-title:first-child { margin-top: 4px; }
+
+  .inset-group {
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 14px;
+    min-height: 46px;
+    position: relative;
+  }
+  .row + .row::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 14px;
+    right: 0;
+    height: 0.5px;
+    background: var(--separator);
+  }
+
+  .row-label {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .row-label strong {
+    font-size: 13px;
+    font-weight: 520;
+    color: var(--text-primary);
+  }
+  .row-label span {
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+
+  /* Authentic iOS Spring Toggle Switch */
+  .apple-switch {
+    position: relative;
+    display: inline-block;
+    width: 42px;
+    height: 24px;
+    flex-shrink: 0;
+  }
+  .apple-switch input { opacity: 0; width: 0; height: 0; }
+  .switch-slider {
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
+    border-radius: 99px;
+    background: var(--switch-off);
+    transition: background 0.24s cubic-bezier(0.25, 0.8, 0.25, 1);
+  }
+  .switch-slider::before {
+    content: "";
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    left: 2px;
+    top: 2px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.20), 0 0.5px 1px rgba(0, 0, 0, 0.12);
+    transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .apple-switch input:checked + .switch-slider { background: var(--green); }
+  .apple-switch input:checked + .switch-slider::before { transform: translateX(18px); }
+
+  /* Controls */
+  .apple-input,
+  .apple-select {
+    background: var(--surface-inset);
+    color: var(--text-primary);
+    border: 1px solid transparent;
+    border-radius: 9px;
+    padding: 5.5px 10px;
+    font-size: 12.5px;
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+    outline: none;
+    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  }
+  .apple-input:focus,
+  .apple-select:focus {
+    border-color: var(--accent);
+    background: var(--surface-solid);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .apple-input.num { width: 78px; text-align: right; }
+  .apple-input.key { width: 124px; text-align: center; font-weight: 560; }
+  .apple-select { max-width: 196px; cursor: pointer; }
+
+  .pill-btn {
+    border: none;
+    border-radius: 99px;
+    padding: 5.5px 12px;
+    font-size: 11.5px;
+    font-weight: 580;
+    cursor: pointer;
+    background: var(--surface-inset);
+    color: var(--text-primary);
+    transition: background 0.15s, transform 0.1s;
+    white-space: nowrap;
+  }
+  .pill-btn:hover { background: var(--surface-hover); }
+  .pill-btn:active { transform: scale(0.95); }
+  .pill-btn.accent { background: var(--accent-soft); color: var(--accent); }
+  .pill-btn.accent:hover { background: rgba(0, 122, 255, 0.20); }
+
+  .token-val {
+    font-family: "SF Mono", Consolas, monospace;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: text;
+  }
+
+  .url-preview {
+    font-family: "SF Mono", Consolas, monospace;
+    font-size: 11px;
+    color: var(--text-tertiary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 260px;
+  }
+
+  .recipe-box {
+    padding: 13px 15px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.72;
+  }
+  .recipe-box b { color: var(--text-primary); font-weight: 600; }
+
+  .code-snippet {
+    font-family: "SF Mono", Consolas, monospace;
+    font-size: 11px;
+    background: var(--code-bg);
+    color: var(--code-text);
+    padding: 10px 12px;
+    border-radius: 10px;
+    margin: 0 14px 13px;
+    word-break: break-all;
+    user-select: text;
+  }
+
+  .mini-seg {
+    display: inline-flex;
+    background: var(--seg-bg);
+    padding: 2.5px;
+    border-radius: 9px;
+  }
+  .mini-seg button {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 540;
+    padding: 4px 10px;
+    border-radius: 6.5px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .mini-seg button.active {
+    background: var(--seg-active);
+    color: var(--text-primary);
+    box-shadow: var(--seg-shadow);
+  }
+
+  details.diag-disclosure {
+    margin-top: 14px;
+    border-radius: 16px;
+    padding: 11px 14px;
+  }
+  details.diag-disclosure summary {
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--text-secondary);
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  details.diag-disclosure summary::-webkit-details-marker { display: none; }
+  .diag-body {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 0.5px solid var(--separator);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+  .log-list {
+    margin-top: 8px;
+    max-height: 140px;
+    overflow-y: auto;
+    background: var(--code-bg);
+    color: var(--code-text);
+    border-radius: 10px;
+    padding: 9px 11px;
+    font-family: "SF Mono", Consolas, monospace;
+    font-size: 10.5px;
+    line-height: 1.55;
+    user-select: text;
+  }
+
+  /* Floating Apple Save Pill */
+  .save-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translate(-50%, 72px);
+    opacity: 0;
+    pointer-events: none;
+    background: var(--surface-solid);
+    border: 0.5px solid var(--border-hairline);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22);
+    border-radius: 99px;
+    padding: 6px 7px 6px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s;
+    z-index: 40;
+  }
+  .save-bar.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+  .save-bar span { font-size: 12px; color: var(--text-secondary); }
+  .save-bar .btn-save {
+    border: none;
+    border-radius: 99px;
+    background: var(--accent-grad);
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 15px;
+    cursor: pointer;
+  }
+
+  /* Apple Frosted HUD Toast */
+  .hud-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translate(-50%, 14px) scale(0.96);
+    opacity: 0;
+    pointer-events: none;
+    background: var(--hud-bg);
+    color: var(--hud-text);
+    backdrop-filter: saturate(180%) blur(22px);
+    -webkit-backdrop-filter: saturate(180%) blur(22px);
+    padding: 8px 17px;
+    border-radius: 99px;
+    font-size: 12px;
+    font-weight: 540;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+    transition: opacity 0.2s, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 99;
+    max-width: 88vw;
+    text-align: center;
+  }
+  .hud-toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <nav class="top-segmented" role="tablist">
+      <div class="seg-thumb" id="segThumb"></div>
+      <button class="top-seg-btn active" data-tab="device" data-index="0">设备</button>
+      <button class="top-seg-btn" data-tab="shortcuts" data-index="1">快捷指令</button>
+      <button class="top-seg-btn" data-tab="settings" data-index="2">偏好设置</button>
+    </nav>
+  </header>
+
+  <main class="content">
+    <!-- TAB 1: DEVICE -->
+    <section class="tab-view active" id="view-device">
+      <div class="glass-card hero-card" id="heroCard">
+        <div class="hero-halo"></div>
+        <div class="hero-top">
+          <div class="status-pill" id="connPill">
+            <span class="status-dot"></span>
+            <span id="connPillText">未连接</span>
+          </div>
+          <button class="icon-btn" id="btnRefresh" title="刷新蓝牙状态">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Studio-Lit 3D-Shaded Apple AirPods 4 + MagSafe Case SVG -->
+        <div class="art-stage">
+          <svg class="airpods-art" viewBox="0 0 260 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#000000" stop-opacity="0.18"/>
+                <stop offset="70%" stop-color="#000000" stop-opacity="0.06"/>
+                <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+              </radialGradient>
+              <linearGradient id="podPearl" x1="15%" y1="5%" x2="88%" y2="95%">
+                <stop offset="0%" stop-color="#FFFFFF"/>
+                <stop offset="48%" stop-color="#F6F7FA"/>
+                <stop offset="82%" stop-color="#E4E7EF"/>
+                <stop offset="100%" stop-color="#CFD4DF"/>
+              </linearGradient>
+              <linearGradient id="podRim" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95"/>
+                <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.1"/>
+                <stop offset="100%" stop-color="#9CA3B2" stop-opacity="0.35"/>
+              </linearGradient>
+              <linearGradient id="chromeTip" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#B9C0CC"/>
+                <stop offset="45%" stop-color="#EEF1F6"/>
+                <stop offset="100%" stop-color="#8F96A4"/>
+              </linearGradient>
+              <linearGradient id="caseShell" x1="18%" y1="4%" x2="84%" y2="96%">
+                <stop offset="0%" stop-color="#FFFFFF"/>
+                <stop offset="52%" stop-color="#F5F6F9"/>
+                <stop offset="85%" stop-color="#E3E6EE"/>
+                <stop offset="100%" stop-color="#D2D6E1"/>
+              </linearGradient>
+              <linearGradient id="caseTopSheen" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95"/>
+                <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+              </linearGradient>
+              <radialGradient id="ledGlowGreen" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#34C759" stop-opacity="0.95"/>
+                <stop offset="45%" stop-color="#34C759" stop-opacity="0.45"/>
+                <stop offset="100%" stop-color="#34C759" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="ledGlowAmber" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#FF9F0A" stop-opacity="0.95"/>
+                <stop offset="45%" stop-color="#FF9F0A" stop-opacity="0.45"/>
+                <stop offset="100%" stop-color="#FF9F0A" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+
+            <!-- Soft Studio Ground Shadows -->
+            <ellipse cx="52" cy="108" rx="22" ry="5.5" fill="url(#floorShadow)"/>
+            <ellipse cx="104" cy="108" rx="22" ry="5.5" fill="url(#floorShadow)"/>
+            <ellipse cx="192" cy="109" rx="44" ry="7.5" fill="url(#floorShadow)"/>
+
+            <!-- Left AirPod 4 -->
+            <g>
+              <path d="M46 21C35.2 21 27.5 28.2 27.5 38.2C27.5 47.8 34.8 54.4 44.5 54.8L50.5 55V92.5C50.5 96.4 53.6 99.5 57.5 99.5C61.4 99.5 64.5 96.4 64.5 92.5V39.5C64.5 28.8 56.6 21 46 21Z" fill="url(#podPearl)" stroke="rgba(0,0,0,0.075)" stroke-width="0.8"/>
+              <path d="M46 22C36.2 22 29 28.6 29 38C29 41.2 30 44.2 31.8 46.5" stroke="url(#podRim)" stroke-width="1.3" stroke-linecap="round"/>
+              <!-- Acoustic Speaker Mesh -->
+              <ellipse cx="37.2" cy="37.8" rx="4.2" ry="6.8" fill="#1C1E22"/>
+              <ellipse cx="36.4" cy="36.2" rx="1.2" ry="2.2" fill="#3E434D" opacity="0.6"/>
+              <!-- Optical Skin Sensor & Vent -->
+              <rect x="55" y="29.5" width="4.4" height="9.2" rx="2.2" fill="#25282F" opacity="0.82"/>
+              <circle cx="57.2" cy="45" r="2.1" fill="#1F2227" opacity="0.72"/>
+              <!-- Subtle Force Sensor Indent -->
+              <rect x="56.2" y="65" width="2.4" height="12" rx="1.2" fill="rgba(0,0,0,0.08)"/>
+              <!-- Bottom Metallic Charging Ring -->
+              <path d="M51.3 93.2C52.3 96.5 54.6 98.7 57.5 98.7C60.4 98.7 62.7 96.5 63.7 93.2H51.3Z" fill="url(#chromeTip)"/>
+            </g>
+
+            <!-- Right AirPod 4 -->
+            <g>
+              <path d="M110 21C120.8 21 128.5 28.2 128.5 38.2C128.5 47.8 121.2 54.4 111.5 54.8L105.5 55V92.5C105.5 96.4 102.4 99.5 98.5 99.5C94.6 99.5 91.5 96.4 91.5 92.5V39.5C91.5 28.8 99.4 21 110 21Z" fill="url(#podPearl)" stroke="rgba(0,0,0,0.075)" stroke-width="0.8"/>
+              <path d="M110 22C119.8 22 127 28.6 127 38C127 41.2 126 44.2 124.2 46.5" stroke="url(#podRim)" stroke-width="1.3" stroke-linecap="round"/>
+              <!-- Acoustic Speaker Mesh -->
+              <ellipse cx="118.8" cy="37.8" rx="4.2" ry="6.8" fill="#1C1E22"/>
+              <ellipse cx="118" cy="36.2" rx="1.2" ry="2.2" fill="#3E434D" opacity="0.6"/>
+              <!-- Optical Skin Sensor & Vent -->
+              <rect x="96.6" y="29.5" width="4.4" height="9.2" rx="2.2" fill="#25282F" opacity="0.82"/>
+              <circle cx="98.8" cy="45" r="2.1" fill="#1F2227" opacity="0.72"/>
+              <!-- Subtle Force Sensor Indent -->
+              <rect x="97.4" y="65" width="2.4" height="12" rx="1.2" fill="rgba(0,0,0,0.08)"/>
+              <!-- Bottom Metallic Charging Ring -->
+              <path d="M92.3 93.2C93.3 96.5 95.6 98.7 98.5 98.7C101.4 98.7 103.7 96.5 104.7 93.2H92.3Z" fill="url(#chromeTip)"/>
+            </g>
+
+            <!-- MagSafe Charging Case -->
+            <g>
+              <rect x="150" y="23" width="84" height="78" rx="23" fill="url(#caseShell)" stroke="rgba(0,0,0,0.085)" stroke-width="0.9"/>
+              <!-- Top Specular Rim Highlight -->
+              <rect x="151.5" y="24.2" width="81" height="22" rx="21.5" fill="url(#caseTopSheen)" opacity="0.75"/>
+              <!-- Precision Lid Seam -->
+              <line x1="150.6" y1="47.5" x2="233.4" y2="47.5" stroke="rgba(0,0,0,0.11)" stroke-width="0.9"/>
+              <line x1="151.5" y1="48.5" x2="232.5" y2="48.5" stroke="rgba(255,255,255,0.75)" stroke-width="0.8"/>
+              <!-- Finger Groove Notch -->
+              <rect x="179" y="45.8" width="26" height="3.4" rx="1.7" fill="rgba(0,0,0,0.075)"/>
+              <!-- Translucent Glowing Status LED -->
+              <circle cx="192" cy="63" r="8.5" id="artLedHalo" fill="url(#ledGlowGreen)" opacity="0.65"/>
+              <circle cx="192" cy="63" r="2.7" id="artCaseLed" fill="#34C759"/>
+            </g>
+          </svg>
+        </div>
+
+        <h1 class="device-title" id="deviceName">AirPods</h1>
+        <p class="device-meta" id="deviceMeta">等待检测已配对设备与附近广播</p>
+
+        <div class="action-stack">
+          <button class="btn-hero connect" id="btnPrimary">连接到此电脑</button>
+          <div class="secondary-links">
+            <button class="link-btn" id="btnSecondaryRelease" style="display:none;">强制释放蓝牙链路</button>
+            <button class="link-btn" id="btnPreviewPopup">预览靠近弹窗</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- iOS Batteries Widget Rings -->
+      <div class="glass-card section-card">
+        <div class="rings-grid">
+          <div class="ring-item">
+            <div class="ring-wrap">
+              <svg class="ring-svg" viewBox="0 0 68 68">
+                <circle class="ring-inner-disc" cx="34" cy="34" r="24"/>
+                <circle class="ring-track" cx="34" cy="34" r="27"/>
+                <circle class="ring-progress" id="ringLeft" cx="34" cy="34" r="27"/>
+              </svg>
+              <div class="ring-center">
+                <span class="ring-num" id="pctLeft">--</span>
+                <span class="ring-bolt" id="boltLeft">
+                  <svg width="9.5" height="9.5" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+                </span>
+              </div>
+            </div>
+            <span class="ring-label">左耳</span>
+            <span class="ring-sub" id="subLeft">未上报</span>
+          </div>
+
+          <div class="ring-item">
+            <div class="ring-wrap">
+              <svg class="ring-svg" viewBox="0 0 68 68">
+                <circle class="ring-inner-disc" cx="34" cy="34" r="24"/>
+                <circle class="ring-track" cx="34" cy="34" r="27"/>
+                <circle class="ring-progress" id="ringRight" cx="34" cy="34" r="27"/>
+              </svg>
+              <div class="ring-center">
+                <span class="ring-num" id="pctRight">--</span>
+                <span class="ring-bolt" id="boltRight">
+                  <svg width="9.5" height="9.5" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+                </span>
+              </div>
+            </div>
+            <span class="ring-label">右耳</span>
+            <span class="ring-sub" id="subRight">未上报</span>
+          </div>
+
+          <div class="ring-item">
+            <div class="ring-wrap">
+              <svg class="ring-svg" viewBox="0 0 68 68">
+                <circle class="ring-inner-disc" cx="34" cy="34" r="24"/>
+                <circle class="ring-track" cx="34" cy="34" r="27"/>
+                <circle class="ring-progress" id="ringCase" cx="34" cy="34" r="27"/>
+              </svg>
+              <div class="ring-center">
+                <span class="ring-num" id="pctCase">--</span>
+                <span class="ring-bolt" id="boltCase">
+                  <svg width="9.5" height="9.5" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+                </span>
+              </div>
+            </div>
+            <span class="ring-label">充电盒</span>
+            <span class="ring-sub" id="subCase">未上报</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Control Center Noise Control Pill -->
+      <div class="glass-card section-card">
+        <div class="card-head">
+          <span class="title">噪声控制</span>
+          <span class="meta" id="aapStateLabel">探测中</span>
+        </div>
+        <div class="mode-tray">
+          <button class="mode-btn" data-mode="off">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
+              <circle cx="12" cy="12" r="8"/><line x1="6.5" y1="6.5" x2="17.5" y2="17.5"/>
+            </svg>
+            <span>关闭</span>
+          </button>
+          <button class="mode-btn" data-mode="anc">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
+              <circle cx="12" cy="8.5" r="3.2"/><path d="M6.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/>
+              <path d="M3.5 9.5a8.5 8.5 0 0 1 2-5"/><path d="M20.5 9.5a8.5 8.5 0 0 0-2-5"/>
+            </svg>
+            <span>降噪</span>
+          </button>
+          <button class="mode-btn" data-mode="transparency">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
+              <circle cx="12" cy="8.5" r="3.2"/><path d="M6.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/>
+              <path d="M3 12h3"/><path d="M18 12h3"/>
+            </svg>
+            <span>通透</span>
+          </button>
+          <button class="mode-btn" data-mode="adaptive">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z"/>
+              <path d="M18.5 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8z"/>
+            </svg>
+            <span>自适应</span>
+          </button>
+        </div>
+        <p class="footnote" id="aapFootnote"></p>
+      </div>
+    </section>
+
+    <!-- TAB 2: IPHONE SHORTCUTS & LAN API -->
+    <section class="tab-view" id="view-shortcuts">
+      <div class="group-title">局域网服务</div>
+      <div class="glass-card inset-group">
+        <div class="row">
+          <div class="row-label">
+            <strong>启用快捷指令接口</strong>
+            <span id="httpSubLabel">供同 Wi-Fi 下 iPhone 秒切触发</span>
+          </div>
+          <label class="apple-switch">
+            <input type="checkbox" id="cfgHttpEnabled" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+        <div class="row">
+          <div class="row-label">
+            <strong>局域网地址</strong>
+            <span>选择与 iPhone 相同的 Wi-Fi 网段</span>
+          </div>
+          <select class="apple-select" id="lanIpSelect"></select>
+        </div>
+        <div class="row">
+          <div class="row-label"><strong>监听端口</strong></div>
+          <input class="apple-input num" type="number" id="cfgHttpPort" min="1024" max="65535" />
+        </div>
+        <div class="row">
+          <div class="row-label">
+            <strong>鉴权 Token</strong>
+            <span class="token-val" id="tokenPreview">--</span>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="pill-btn" id="btnCopyToken">复制</button>
+            <button class="pill-btn" id="btnResetToken">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="group-title">一键复制调用地址</div>
+      <div class="glass-card inset-group" id="endpointList"></div>
+
+      <div class="group-title">iPhone 快捷指令步骤</div>
+      <div class="glass-card inset-group">
+        <div class="recipe-box">
+          <b>1.</b> 获取 URL 内容 → 粘贴上方「切回手机」地址（GET / POST 均可）<br/>
+          <b>2.</b> 等待 → 0.4 秒（或在 iOS 直接进入下一步）<br/>
+          <b>3.</b> 设定播放目的地 → 选择你的 AirPods，可绑定至操作按钮或轻点背面
+        </div>
+      </div>
+
+      <div class="group-title">Windows 防火墙放行参考（仅提示，不自动修改）</div>
+      <div class="glass-card inset-group">
+        <div class="row">
+          <div class="row-label">
+            <strong>管理员 PowerShell 命令</strong>
+            <span>仅在手机访问超时时按需执行</span>
+          </div>
+          <button class="pill-btn accent" id="btnCopyFirewall">复制命令</button>
+        </div>
+        <div class="code-snippet" id="firewallCmd"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PREFERENCES -->
+    <section class="tab-view" id="view-settings">
+      <div class="group-title">设备与防串台</div>
+      <div class="glass-card inset-group">
+        <div class="row">
+          <div class="row-label">
+            <strong>目标蓝牙设备</strong>
+            <span>已配对的经典蓝牙 AirPods</span>
+          </div>
+          <select class="apple-select" id="cfgTargetDevice"></select>
+        </div>
+        <div class="row">
+          <div class="row-label">
+            <strong>BLE 型号锁定</strong>
+            <span>自动跟随已配对硬件 PID，亦可手动指定</span>
+          </div>
+          <select class="apple-select" id="cfgBleModelFilter">
+            <option value="auto">自动（按已配对硬件型号）</option>
+            <option value="airpods_3">仅 AirPods 3</option>
+            <option value="airpods_4">仅 AirPods 4 (标准版)</option>
+            <option value="airpods_4_anc">仅 AirPods 4 (主动降噪版)</option>
+            <option value="airpods_4_any">仅 AirPods 4 全系</option>
+            <option value="airpods_pro_2">仅 AirPods Pro 2 / 3</option>
+            <option value="airpods_pro">仅 AirPods Pro</option>
+            <option value="airpods_max">仅 AirPods Max</option>
+          </select>
+        </div>
+        <div class="row">
+          <div class="row-label"><strong>名称匹配关键字</strong></div>
+          <input class="apple-input key" type="text" id="cfgNameFilter" placeholder="AirPods" />
+        </div>
+        <div class="row">
+          <div class="row-label">
+            <strong>连接后设为默认音频输出</strong>
+            <span>优先切换至 A2DP 立体声通道</span>
+          </div>
+          <label class="apple-switch">
+            <input type="checkbox" id="cfgSetDefaultAudio" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="group-title">全局快捷键</div>
+      <div class="glass-card inset-group">
+        <div class="row">
+          <div class="row-label"><strong>切换连接 / 释放</strong></div>
+          <input class="apple-input key" type="text" id="cfgHotkeyToggle" placeholder="Ctrl+Alt+A" />
+        </div>
+        <div class="row">
+          <div class="row-label"><strong>极速释放切回手机</strong></div>
+          <input class="apple-input key" type="text" id="cfgHotkeyRelease" placeholder="Ctrl+Alt+S" />
+        </div>
+      </div>
+
+      <div class="group-title">靠近开盖弹窗</div>
+      <div class="glass-card inset-group">
+        <div class="row">
+          <div class="row-label">
+            <strong>启用靠近弹窗</strong>
+            <span>检测到开盖时在右下角弹出卡片</span>
+          </div>
+          <label class="apple-switch">
+            <input type="checkbox" id="cfgPopupEnabled" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+        <div class="row">
+          <div class="row-label"><strong>自动收起（秒）</strong></div>
+          <input class="apple-input num" type="number" id="cfgPopupHide" min="2" max="60" />
+        </div>
+        <div class="row">
+          <div class="row-label"><strong>防抖冷却（秒）</strong></div>
+          <input class="apple-input num" type="number" id="cfgPopupCooldown" min="1" max="300" />
+        </div>
+        <div class="row">
+          <div class="row-label">
+            <strong>近距离信号阈值（dBm）</strong>
+            <span>数值越大越近，推荐 -70 ~ -75</span>
+          </div>
+          <input class="apple-input num" type="number" id="cfgPopupRssi" min="-100" max="-30" />
+        </div>
+      </div>
+
+      <div class="group-title">通用</div>
+      <div class="glass-card inset-group">
+        <div class="row">
+          <div class="row-label"><strong>外观</strong></div>
+          <div class="mini-seg" id="themeSeg">
+            <button data-theme-val="system">自动</button>
+            <button data-theme-val="light">浅色</button>
+            <button data-theme-val="dark">深色</button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="row-label">
+            <strong>登录 Windows 时启动</strong>
+            <span>静默常驻系统托盘（默认关闭）</span>
+          </div>
+          <label class="apple-switch">
+            <input type="checkbox" id="cfgAutostart" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <details class="glass-card diag-disclosure">
+        <summary>
+          <span>运行诊断与日志</span>
+          <span style="font-size:11px; color:var(--text-tertiary);" id="diagVersion">--</span>
+        </summary>
+        <div class="diag-body">
+          <div id="diagMeta">--</div>
+          <div class="log-list" id="logList">暂无日志</div>
+        </div>
+      </details>
+    </section>
+  </main>
+</div>
+
+<div class="save-bar" id="saveBar">
+  <span>有未保存的更改</span>
+  <button class="btn-save" id="btnSaveAll">保存</button>
+</div>
+
+<div class="hud-toast" id="hudToast"></div>
+
+<script>
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 27;
+  let currentPayload = null;
+  let selectedTheme = 'system';
+  let dirty = false;
+
+  function post(action, payload = {}) {
+    if (window.ipc && window.ipc.postMessage) {
+      window.ipc.postMessage(JSON.stringify({ action, ...payload }));
+    }
+  }
+
+  function showHud(msg) {
+    const el = document.getElementById('hudToast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(window.__hudTimer);
+    window.__hudTimer = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+
+  function copyText(text, label) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showHud('已复制' + label));
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showHud('已复制' + label);
+    }
+  }
+
+  function markDirty(flag) {
+    dirty = flag;
+    document.getElementById('saveBar').classList.toggle('show', dirty);
+  }
+
+  // Sliding macOS segmented control
+  const segThumb = document.getElementById('segThumb');
+  document.querySelectorAll('.top-seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.index || '0', 10);
+      segThumb.style.transform = `translateX(${idx * 100}%)`;
+      document.querySelectorAll('.top-seg-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('view-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  function updateRing(ringId, pctId, boltId, subId, pod, isCase) {
+    const ring = document.getElementById(ringId);
+    const pct = document.getElementById(pctId);
+    const bolt = document.getElementById(boltId);
+    const sub = document.getElementById(subId);
+
+    if (!pod || pod.level === null || pod.level === undefined) {
+      pct.innerHTML = '--';
+      ring.style.strokeDashoffset = RING_CIRCUMFERENCE.toFixed(2);
+      ring.className = 'ring-progress';
+      bolt.classList.remove('show');
+      sub.textContent = isCase ? (pod && pod.lid_open ? '已开盖' : '未上报') : '未上报';
+      return;
+    }
+
+    const level = Math.max(0, Math.min(100, pod.level));
+    const offset = RING_CIRCUMFERENCE * (1 - level / 100);
+    pct.innerHTML = `${level}<span class="unit">%</span>`;
+    ring.style.strokeDashoffset = offset.toFixed(2);
+    ring.className = 'ring-progress' + (level <= 20 ? ' low' : level <= 40 ? ' mid' : '');
+    bolt.classList.toggle('show', !!pod.charging);
+
+    if (isCase) {
+      sub.textContent = pod.charging ? '充电中' : (pod.lid_open ? '已开盖' : '充电盒');
+    } else {
+      if (pod.charging) sub.textContent = '充电中';
+      else if (pod.in_ear) sub.textContent = '佩戴中';
+      else if (pod.in_case) sub.textContent = '在盒内';
+      else sub.textContent = '待机';
+    }
+  }
+
+  function renderEndpoints() {
+    if (!currentPayload) return;
+    const cfg = currentPayload.config;
+    const ip = document.getElementById('lanIpSelect').value || '127.0.0.1';
+    const base = `http://${ip}:${cfg.http_port}`;
+    const tok = encodeURIComponent(cfg.api_token);
+
+    const items = [
+      { title: '切回手机（极速释放）', url: `${base}/api/release?token=${tok}`, primary: true },
+      { title: '切回电脑（一键连接）', url: `${base}/api/connect?token=${tok}`, primary: false },
+      { title: '查询状态与电量', url: `${base}/api/status?token=${tok}`, primary: false },
+      { title: '切换降噪模式 (POST JSON)', url: `${base}/api/mode?token=${tok}`, primary: false },
+    ];
+
+    const list = document.getElementById('endpointList');
+    list.innerHTML = '';
+    items.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = `
+        <div class="row-label">
+          <strong>${item.title}</strong>
+          <span class="url-preview" title="${item.url}">${item.url}</span>
+        </div>
+        <button class="pill-btn ${item.primary ? 'accent' : ''}">复制</button>
+      `;
+      row.querySelector('button').addEventListener('click', () => copyText(item.url, '「' + item.title + '」地址'));
+      list.appendChild(row);
+    });
+  }
+
+  function setThemeUI(theme) {
+    selectedTheme = theme || 'system';
+    document.documentElement.setAttribute('data-theme', selectedTheme);
+    document.querySelectorAll('#themeSeg button').forEach(b => {
+      b.classList.toggle('active', b.dataset.themeVal === selectedTheme);
+    });
+  }
+
+  window.__onToast = function(msg) { showHud(msg); };
+
+  window.__updateAppState = function(payload) {
+    currentPayload = payload;
+    const snap = payload.snapshot;
+    const cfg = payload.config;
+
+    if (!dirty) setThemeUI(cfg.theme || 'system');
+
+    const heroCard = document.getElementById('heroCard');
+    heroCard.classList.toggle('is-online', !!snap.connected);
+
+    const pill = document.getElementById('connPill');
+    const pillText = document.getElementById('connPillText');
+    pill.classList.toggle('online', !!snap.connected);
+    pillText.textContent = snap.connected
+      ? (snap.is_default_audio_output ? '已连接 · 默认输出' : '已连接')
+      : '未连接';
+
+    document.getElementById('deviceName').textContent = snap.device_name;
+    const metaParts = [snap.model ? snap.model_display_name : '等待识别型号'];
+    if (snap.rssi !== null && snap.rssi !== undefined) metaParts.push(snap.rssi + ' dBm');
+    document.getElementById('deviceMeta').textContent = metaParts.join(' · ');
+
+    // Case LED + glow
+    const led = document.getElementById('artCaseLed');
+    const ledHalo = document.getElementById('artLedHalo');
+    if (snap.case && snap.case.charging) {
+      led.setAttribute('fill', '#FF9F0A');
+      ledHalo.setAttribute('fill', 'url(#ledGlowAmber)');
+      ledHalo.setAttribute('opacity', '0.8');
+    } else if (snap.connected) {
+      led.setAttribute('fill', '#34C759');
+      ledHalo.setAttribute('fill', 'url(#ledGlowGreen)');
+      ledHalo.setAttribute('opacity', '0.75');
+    } else {
+      led.setAttribute('fill', '#8E8E93');
+      ledHalo.setAttribute('opacity', '0');
+    }
+
+    const btnPrimary = document.getElementById('btnPrimary');
+    const btnSecondaryRelease = document.getElementById('btnSecondaryRelease');
+    if (snap.connected) {
+      btnPrimary.textContent = '释放给 iPhone';
+      btnPrimary.className = 'btn-hero release';
+      btnPrimary.dataset.action = 'release';
+      btnSecondaryRelease.style.display = 'none';
+    } else {
+      btnPrimary.textContent = '连接到此电脑';
+      btnPrimary.className = 'btn-hero connect';
+      btnPrimary.dataset.action = 'connect';
+      btnSecondaryRelease.style.display = 'inline-block';
+    }
+
+    updateRing('ringLeft', 'pctLeft', 'boltLeft', 'subLeft', snap.left, false);
+    updateRing('ringRight', 'pctRight', 'boltRight', 'subRight', snap.right, false);
+    updateRing('ringCase', 'pctCase', 'boltCase', 'subCase', snap.case, true);
+
+    const aap = snap.aap || {};
+    const stateMap = {
+      ready: '可控制',
+      not_applicable: '机型无降噪',
+      unavailable_on_windows: 'Windows L2CAP 受限',
+      disconnected: '未连接',
+      error: '通道异常',
+    };
+    document.getElementById('aapStateLabel').textContent = stateMap[aap.state] || '';
+    document.getElementById('aapFootnote').textContent = aap.reason || '';
+
+    const caps = snap.capabilities;
+    const hostCanControl = !!aap.can_control_on_host;
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      const m = btn.dataset.mode;
+      btn.classList.toggle('active', snap.listening_mode === m);
+      if (!hostCanControl) {
+        btn.disabled = true;
+      } else if (caps) {
+        const supported = m === 'adaptive' ? caps.supports_adaptive : caps.supports_anc;
+        btn.disabled = !supported;
+      } else {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('httpSubLabel').textContent = snap.http_running
+      ? `正在监听端口 ${cfg.http_port}`
+      : '服务已停止';
+    document.getElementById('tokenPreview').textContent = cfg.api_token;
+    document.getElementById('firewallCmd').textContent = payload.firewall_cmd;
+
+    const ipSel = document.getElementById('lanIpSelect');
+    const prevIp = ipSel.value;
+    const ips = payload.lan_ips && payload.lan_ips.length ? payload.lan_ips : ['127.0.0.1'];
+    ipSel.innerHTML = '';
+    ips.forEach(ip => {
+      const opt = document.createElement('option');
+      opt.value = ip;
+      opt.textContent = ip;
+      ipSel.appendChild(opt);
+    });
+    if (prevIp && ips.includes(prevIp)) ipSel.value = prevIp;
+    renderEndpoints();
+
+    if (!dirty) {
+      document.getElementById('cfgHttpEnabled').checked = !!cfg.http_enabled;
+      document.getElementById('cfgHttpPort').value = cfg.http_port;
+      document.getElementById('cfgBleModelFilter').value = cfg.ble_model_filter || 'auto';
+      document.getElementById('cfgNameFilter').value = cfg.target_device_name_filter || 'AirPods';
+      document.getElementById('cfgSetDefaultAudio').checked = !!cfg.set_default_audio_on_connect;
+      document.getElementById('cfgHotkeyToggle').value = cfg.hotkey_toggle || 'Ctrl+Alt+A';
+      document.getElementById('cfgHotkeyRelease').value = cfg.hotkey_release || 'Ctrl+Alt+S';
+      document.getElementById('cfgPopupEnabled').checked = !!cfg.popup_enabled;
+      document.getElementById('cfgPopupHide').value = cfg.popup_auto_hide_secs;
+      document.getElementById('cfgPopupCooldown').value = cfg.popup_cooldown_secs;
+      document.getElementById('cfgPopupRssi').value = cfg.popup_min_rssi;
+      document.getElementById('cfgAutostart').checked = !!payload.autostart_enabled;
+
+      const devSel = document.getElementById('cfgTargetDevice');
+      devSel.innerHTML = '<option value="">自动匹配（按关键字）</option>';
+      (snap.paired_devices || []).forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.address_formatted;
+        opt.textContent = `${d.name}${d.connected ? '（已连）' : ''}`;
+        devSel.appendChild(opt);
+      });
+      devSel.value = cfg.target_device_address || '';
+    }
+
+    document.getElementById('diagVersion').textContent = 'v' + snap.version;
+    document.getElementById('diagMeta').innerHTML =
+      `配置路径：${payload.config_path}<br/>` +
+      `BLE 监听：${snap.ble_watcher_running ? '运行中' : '未启动'} · 已配对设备：${(snap.paired_devices || []).length} 个 · AAP PSM 0x1001`;
+    document.getElementById('logList').innerHTML = (snap.recent_logs || []).slice().reverse().map(l => {
+      const t = (l.timestamp || '').replace('T', ' ').slice(11, 19);
+      return `[${t}] ${l.message}`;
+    }).join('<br/>') || '暂无日志';
+  };
+
+  function collectConfig() {
+    const base = currentPayload ? { ...currentPayload.config } : {};
+    base.http_enabled = document.getElementById('cfgHttpEnabled').checked;
+    base.http_port = parseInt(document.getElementById('cfgHttpPort').value, 10) || 17321;
+    const addr = document.getElementById('cfgTargetDevice').value;
+    base.target_device_address = addr ? addr : null;
+    base.ble_model_filter = document.getElementById('cfgBleModelFilter').value || 'auto';
+    base.target_device_name_filter = document.getElementById('cfgNameFilter').value.trim() || 'AirPods';
+    base.set_default_audio_on_connect = document.getElementById('cfgSetDefaultAudio').checked;
+    base.hotkey_toggle = document.getElementById('cfgHotkeyToggle').value.trim() || 'Ctrl+Alt+A';
+    base.hotkey_release = document.getElementById('cfgHotkeyRelease').value.trim() || 'Ctrl+Alt+S';
+    base.popup_enabled = document.getElementById('cfgPopupEnabled').checked;
+    base.popup_auto_hide_secs = parseInt(document.getElementById('cfgPopupHide').value, 10) || 6;
+    base.popup_cooldown_secs = parseInt(document.getElementById('cfgPopupCooldown').value, 10) || 20;
+    base.popup_min_rssi = parseInt(document.getElementById('cfgPopupRssi').value, 10) || -75;
+    base.theme = selectedTheme;
+    base.launch_at_startup = document.getElementById('cfgAutostart').checked;
+    return base;
+  }
+
+  function saveNow() {
+    markDirty(false);
+    post('save_config', { config: collectConfig() });
+  }
+
+  document.getElementById('btnPrimary').addEventListener('click', (e) => {
+    post(e.currentTarget.dataset.action || 'connect');
+  });
+  document.getElementById('btnSecondaryRelease').addEventListener('click', () => post('release'));
+  document.getElementById('btnRefresh').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    btn.classList.remove('spinning');
+    void btn.offsetWidth;
+    btn.classList.add('spinning');
+    post('refresh');
+  });
+  document.getElementById('btnPreviewPopup').addEventListener('click', () => post('preview_popup'));
+
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => post('set_mode', { mode: btn.dataset.mode }));
+  });
+
+  document.getElementById('lanIpSelect').addEventListener('change', renderEndpoints);
+  document.getElementById('btnCopyToken').addEventListener('click', () => {
+    if (currentPayload) copyText(currentPayload.config.api_token, ' Token');
+  });
+  document.getElementById('btnResetToken').addEventListener('click', () => post('regenerate_token'));
+  document.getElementById('btnCopyFirewall').addEventListener('click', () => {
+    copyText(document.getElementById('firewallCmd').textContent, '防火墙放行命令');
+  });
+
+  ['cfgHttpEnabled', 'cfgSetDefaultAudio', 'cfgPopupEnabled', 'cfgAutostart', 'cfgTargetDevice', 'cfgBleModelFilter'].forEach(id => {
+    document.getElementById(id).addEventListener('change', saveNow);
+  });
+  document.querySelectorAll('#themeSeg button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setThemeUI(btn.dataset.themeVal);
+      saveNow();
+    });
+  });
+  ['cfgHttpPort', 'cfgNameFilter', 'cfgHotkeyToggle', 'cfgHotkeyRelease', 'cfgPopupHide', 'cfgPopupCooldown', 'cfgPopupRssi'].forEach(id => {
+    document.getElementById(id).addEventListener('input', () => markDirty(true));
+  });
+  document.getElementById('btnSaveAll').addEventListener('click', saveNow);
+
+  window.addEventListener('DOMContentLoaded', () => post('request_state'));
+</script>
+</body>
+</html>
