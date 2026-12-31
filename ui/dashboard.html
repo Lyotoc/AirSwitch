@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -116,7 +116,7 @@ body {
 .mode-tray { display: grid; grid-template-columns: repeat(4,1fr); border-radius: 18px; padding: 4px; background: var(--control) }
 .mode-btn {
   display: flex; flex-direction: column; gap: 3px; align-items: center; justify-content: center;
-  min-height: 53px; border-radius: 15px; font-weight: 550; font-size: 12px;
+  min-height: 53px; border-radius: 15px; font-weight: 550; font-size: 11px; white-space: nowrap;
 }
 .mode-btn svg { width: 21px; height: 21px }
 .mode-btn.active { color: var(--accent) }
@@ -233,27 +233,27 @@ body:has(#view-device.active) .save-bar { display: none }
 
     <nav class="top-segmented" role="tablist" aria-label="AirSwitch">
       <div class="seg-thumb" id="segThumb"></div>
-      <button class="top-seg-btn active" role="tab" aria-selected="true" aria-controls="view-device" data-tab="device" data-index="0">设备</button>
-      <button class="top-seg-btn" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-shortcuts" data-tab="shortcuts" data-index="1">快捷指令</button>
-      <button class="top-seg-btn" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-settings" data-tab="settings" data-index="2">偏好设置</button>
+      <button class="top-seg-btn active" role="tab" aria-selected="true" aria-controls="view-device" data-tab="device" data-index="0" data-i18n="tab_device">Device</button>
+      <button class="top-seg-btn" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-shortcuts" data-tab="shortcuts" data-index="1" data-i18n="tab_shortcuts">Shortcuts</button>
+      <button class="top-seg-btn" role="tab" aria-selected="false" tabindex="-1" aria-controls="view-settings" data-tab="settings" data-index="2" data-i18n="tab_settings">Settings</button>
     </nav>
   </header>
 
   <main class="content">
     <!-- TAB 1: DEVICE -->
-    <section class="tab-view active" id="view-device" role="tabpanel" aria-label="设备状态">
+    <section class="tab-view active" id="view-device" role="tabpanel" data-i18n-aria="tab_device_aria" aria-label="Device status">
       <div class="glass-card hero-card" id="heroCard">
         <div class="hero-top">
           <div class="status-pill" id="connPill" role="status" aria-live="polite">
             <span class="status-dot"></span>
-            <span id="connPillText">未连接</span>
+            <span id="connPillText" data-i18n="status_disconnected">Disconnected</span>
           </div>
           <button id="btnPreviewPopup">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
               <rect x="1.8" y="3" width="16.4" height="14" rx="4"/><path d="M8.4 7.4 12.6 10l-4.2 2.6Z" fill="currentColor" stroke-linejoin="round"/>
-            </svg>预览弹窗
+            </svg><span data-i18n="btn_preview_popup">Preview</span>
           </button>
-          <button class="round" id="btnRefresh" aria-label="刷新蓝牙状态" title="刷新蓝牙状态">
+          <button class="round" id="btnRefresh" data-i18n-aria="btn_refresh_aria" data-i18n-title="btn_refresh_aria" aria-label="Refresh Bluetooth status" title="Refresh Bluetooth status">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
             </svg>
@@ -262,25 +262,25 @@ body:has(#view-device.active) .save-bar { display: none }
         <div class="devices" id="devices" aria-hidden="true"></div>
         <div>
           <h1 id="deviceName">AirPods</h1>
-          <p id="deviceMeta">正在读取设备…</p>
+          <p id="deviceMeta" data-i18n="loading_device">Loading device…</p>
         </div>
         <div class="actions">
-          <button class="primary" id="btnPrimary" disabled>连接到此电脑</button>
-          <button id="btnSecondaryRelease" hidden title="即使连接状态未更新，也尝试释放电脑蓝牙链路">强制断开</button>
+          <button class="primary" id="btnPrimary" disabled data-i18n="cta_connect">Connect to PC</button>
+          <button id="btnSecondaryRelease" hidden data-i18n="btn_force_release" data-i18n-title="btn_force_release_title" title="Attempt to release the PC Bluetooth link even if status has not updated">Force Disconnect</button>
         </div>
       </div>
       <div class="glass-card section-card">
         <div class="card-head">
-          <span class="title">电池</span>
+          <span class="title" data-i18n="section_battery">Battery</span>
           <span class="meta" id="batteryTime"></span>
         </div>
-        <div class="batteries" id="batteries" role="list" aria-label="电池"></div>
+        <div class="batteries" id="batteries" role="list" data-i18n-aria="section_battery" aria-label="Battery"></div>
       </div>
       <div class="glass-card section-card">
         <div class="card-head">
-          <span class="title">噪声控制</span>
+          <span class="title" data-i18n="section_noise_control">Noise Control</span>
           <details class="meta" id="aapHint">
-            <summary id="aapStateLabel" aria-controls="aapFootnote">探测中</summary>
+            <summary id="aapStateLabel" aria-controls="aapFootnote" data-i18n="aap_probing">Checking</summary>
           </details>
         </div>
         <div class="mode-tray">
@@ -288,28 +288,28 @@ body:has(#view-device.active) .save-bar { display: none }
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
               <circle cx="12" cy="12" r="8"/><line x1="6.5" y1="6.5" x2="17.5" y2="17.5"/>
             </svg>
-            <span>关闭</span>
+            <span data-i18n="mode_off">Off</span>
           </button>
           <button class="mode-btn" data-mode="anc">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
               <circle cx="12" cy="8.5" r="3.2"/><path d="M6.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/>
               <path d="M3.5 9.5a8.5 8.5 0 0 1 2-5"/><path d="M20.5 9.5a8.5 8.5 0 0 0-2-5"/>
             </svg>
-            <span>降噪</span>
+            <span data-i18n="mode_anc">ANC</span>
           </button>
           <button class="mode-btn" data-mode="transparency">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
               <circle cx="12" cy="8.5" r="3.2"/><path d="M6.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/>
               <path d="M3 12h3"/><path d="M18 12h3"/>
             </svg>
-            <span>通透</span>
+            <span data-i18n="mode_transparency">Transparency</span>
           </button>
           <button class="mode-btn" data-mode="adaptive">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z"/>
               <path d="M18.5 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8z"/>
             </svg>
-            <span>自适应</span>
+            <span data-i18n="mode_adaptive">Adaptive</span>
           </button>
         </div>
         <p id="aapFootnote" hidden></p>
@@ -317,202 +317,210 @@ body:has(#view-device.active) .save-bar { display: none }
     </section>
 
     <!-- TAB 2: IPHONE SHORTCUTS & LAN API -->
-    <section class="tab-view" id="view-shortcuts" role="tabpanel" aria-label="快捷指令">
-      <div class="group-title">局域网服务</div>
+    <section class="tab-view" id="view-shortcuts" role="tabpanel" data-i18n-aria="tab_shortcuts" aria-label="Shortcuts">
+      <div class="group-title" data-i18n="group_lan">LAN API Server</div>
       <div class="glass-card inset-group">
         <div class="row">
           <div class="row-label">
-            <strong>启用快捷指令接口</strong>
-            <span><span class="inline-dot" id="httpStatusDot"></span><span id="httpSubLabel">供同 Wi-Fi 下 iPhone 秒切触发</span></span>
+            <strong data-i18n="lbl_http_enabled">Enable Shortcuts API</strong>
+            <span><span class="inline-dot" id="httpStatusDot"></span><span id="httpSubLabel" data-i18n="http_sub_default">For quick switching from iPhone on the same Wi-Fi</span></span>
           </div>
           <label class="apple-switch">
-            <input type="checkbox" id="cfgHttpEnabled" aria-label="启用快捷指令接口" />
+            <input type="checkbox" id="cfgHttpEnabled" data-i18n-aria="lbl_http_enabled" aria-label="Enable Shortcuts API" />
             <span class="switch-slider"></span>
           </label>
         </div>
         <div class="row">
           <div class="row-label">
-            <strong>局域网地址</strong>
-            <span>选择与 iPhone 相同的 Wi-Fi 网段</span>
+            <strong data-i18n="lbl_lan_ip">LAN Address</strong>
+            <span data-i18n="desc_lan_ip">Pick the subnet reachable from your iPhone</span>
           </div>
-          <select class="apple-select" id="lanIpSelect" aria-label="局域网地址"></select>
+          <select class="apple-select" id="lanIpSelect" data-i18n-aria="lbl_lan_ip" aria-label="LAN Address"></select>
         </div>
         <div class="row">
           <div class="row-label">
-            <strong>监听端口</strong>
-            <span id="httpPortHint">默认 17321，修改后点底部保存生效</span>
+            <strong data-i18n="lbl_http_port">Port</strong>
+            <span id="httpPortHint" data-i18n="http_port_default">Default 17321. Click Save to apply changes.</span>
           </div>
-          <input class="apple-input num" required type="number" id="cfgHttpPort" aria-label="监听端口" min="1024" max="65535" />
+          <input class="apple-input num" required type="number" id="cfgHttpPort" data-i18n-aria="lbl_http_port" aria-label="Port" min="1024" max="65535" />
         </div>
         <div class="row">
           <div class="row-label">
-            <strong>访问令牌</strong>
+            <strong data-i18n="lbl_token">Access Token</strong>
             <span class="token-val" id="tokenPreview">••••••••••••••••</span>
           </div>
           <div style="display:flex; gap:5px;">
-            <button class="pill-btn" id="btnToggleToken">显示</button>
-            <button class="pill-btn" id="btnCopyToken">复制</button>
-            <button class="pill-btn" id="btnResetToken" title="重新生成访问令牌，先前复制的地址将失效">重置</button>
+            <button class="pill-btn" id="btnToggleToken" data-i18n="btn_show">Show</button>
+            <button class="pill-btn" id="btnCopyToken" data-i18n="btn_copy">Copy</button>
+            <button class="pill-btn" id="btnResetToken" data-i18n="btn_reset" data-i18n-title="btn_reset_title" title="Regenerate token; previously copied URLs will stop working">Reset</button>
           </div>
         </div>
         <div class="row">
           <div class="row-label">
-            <strong>接口自检</strong>
-            <span class="test-status" id="httpTestResult" role="status">验证当前 IP、端口与 Token 鉴权</span>
+            <strong data-i18n="lbl_self_test">Self-Test</strong>
+            <span class="test-status" id="httpTestResult" role="status" data-i18n="http_test_idle">Verify IP, port, and token authentication</span>
           </div>
-          <button class="pill-btn accent" id="btnTestApi">测试</button>
+          <button class="pill-btn accent" id="btnTestApi" data-i18n="btn_test">Test</button>
         </div>
       </div>
 
       <div class="group-head">
-        <div class="group-title">一键复制调用地址</div>
+        <div class="group-title" data-i18n="group_endpoints">Copy API Endpoints</div>
         <div class="mini-seg" id="authModeSeg">
-          <button class="active" data-auth-mode="query">URL 参数</button>
-          <button data-auth-mode="bearer">Bearer 头</button>
+          <button class="active" data-auth-mode="query" data-i18n="auth_query">URL Param</button>
+          <button data-auth-mode="bearer" data-i18n="auth_bearer">Bearer Header</button>
         </div>
       </div>
       <div class="glass-card inset-group" id="endpointList"></div>
 
       <div class="group-head">
-        <div class="group-title">iPhone 快捷指令步骤</div>
+        <div class="group-title" data-i18n="group_recipe">iPhone Shortcut Steps</div>
         <div class="mini-seg" id="recipeSeg">
-          <button class="active" data-recipe="release">切回手机</button>
-          <button data-recipe="connect">切回电脑</button>
-          <button data-recipe="mode">切换降噪</button>
+          <button class="active" data-recipe="release" data-i18n="recipe_release">To iPhone</button>
+          <button data-recipe="connect" data-i18n="recipe_connect">To PC</button>
+          <button data-recipe="mode" data-i18n="recipe_mode">Noise Mode</button>
         </div>
       </div>
       <div class="glass-card inset-group">
         <div class="recipe-steps" id="recipeSteps"></div>
         <div class="recipe-foot">
-          <span>触发方式</span>
-          <span class="trigger-chip">操作按钮</span>
-          <span class="trigger-chip">轻点背面</span>
-          <span class="trigger-chip">桌面 / 控制中心</span>
-          <span class="trigger-chip">App 自动化</span>
+          <span data-i18n="recipe_triggers">Triggers</span>
+          <span class="trigger-chip" data-i18n="chip_action_btn">Action Button</span>
+          <span class="trigger-chip" data-i18n="chip_back_tap">Back Tap</span>
+          <span class="trigger-chip" data-i18n="chip_control_center">Home / Control Center</span>
+          <span class="trigger-chip" data-i18n="chip_automation">App Automation</span>
         </div>
       </div>
 
       <div class="group-head">
-        <div class="group-title">Windows 防火墙参考</div>
+        <div class="group-title" data-i18n="group_firewall">Windows Firewall Reference</div>
         <div class="mini-seg" id="fwModeSeg">
-          <button class="active" data-fw-mode="allow">放行规则</button>
-          <button data-fw-mode="remove">撤销规则</button>
+          <button class="active" data-fw-mode="allow" data-i18n="fw_allow">Allow Rule</button>
+          <button data-fw-mode="remove" data-i18n="fw_remove">Remove Rule</button>
         </div>
       </div>
       <div class="glass-card inset-group">
         <div class="row">
           <div class="row-label">
-            <strong>管理员 PowerShell 命令</strong>
-            <span>手机连接超时时，可复制命令手动执行</span>
+            <strong data-i18n="lbl_fw_cmd">Admin PowerShell Command</strong>
+            <span data-i18n="desc_fw_cmd">Run manually if your iPhone times out reaching this PC</span>
           </div>
-          <button class="pill-btn accent" id="btnCopyFirewall">复制命令</button>
+          <button class="pill-btn accent" id="btnCopyFirewall" data-i18n="btn_copy_cmd">Copy Command</button>
         </div>
         <div class="code-snippet" id="firewallCmd"></div>
-        <div class="snippet-note">若放行后仍超时，请检查路由器是否开启 AP 隔离、访客 Wi-Fi，或尝试切换上方其他网卡 IP。</div>
+        <div class="snippet-note" data-i18n="note_fw">If it still times out, check router AP isolation, guest Wi-Fi, or pick another adapter IP above.</div>
       </div>
     </section>
 
     <!-- TAB 3: PREFERENCES -->
-    <section class="tab-view" id="view-settings" role="tabpanel" aria-label="偏好设置">
-      <div class="group-title">设备</div>
+    <section class="tab-view" id="view-settings" role="tabpanel" data-i18n-aria="tab_settings" aria-label="Settings">
+      <div class="group-title" data-i18n="group_device">Device</div>
       <div class="glass-card inset-group">
         <div class="row">
           <div class="row-label">
-            <strong>目标蓝牙设备</strong>
-            <span>已配对的经典蓝牙 AirPods</span>
+            <strong data-i18n="lbl_target_device">Target Bluetooth Device</strong>
+            <span data-i18n="desc_target_device">Paired Classic Bluetooth AirPods</span>
           </div>
-          <select class="apple-select" id="cfgTargetDevice" aria-label="目标蓝牙设备"></select>
+          <select class="apple-select" id="cfgTargetDevice" data-i18n-aria="lbl_target_device" aria-label="Target Bluetooth Device"></select>
         </div>
         <div class="row">
           <div class="row-label">
-            <strong>广播型号</strong>
-            <span>仅显示所选型号的电量</span>
+            <strong data-i18n="lbl_ble_filter">BLE Model Filter</strong>
+            <span data-i18n="desc_ble_filter">Show battery only for the selected model</span>
           </div>
-          <select class="apple-select" id="cfgBleModelFilter" aria-label="广播型号">
-            <option value="auto">自动匹配</option>
-            <option value="airpods_3">仅 AirPods 3</option>
-            <option value="airpods_4">仅 AirPods 4 (标准版)</option>
-            <option value="airpods_4_anc">仅 AirPods 4 (主动降噪版)</option>
-            <option value="airpods_4_any">仅 AirPods 4 全系</option>
-            <option value="airpods_pro_2">仅 AirPods Pro 2 / 3</option>
-            <option value="airpods_pro">仅 AirPods Pro</option>
-            <option value="airpods_max">仅 AirPods Max</option>
+          <select class="apple-select" id="cfgBleModelFilter" data-i18n-aria="lbl_ble_filter" aria-label="BLE Model Filter">
+            <option value="auto" data-i18n="filter_auto">Auto match</option>
+            <option value="airpods_3" data-i18n="filter_ap3">AirPods 3 only</option>
+            <option value="airpods_4" data-i18n="filter_ap4">AirPods 4 only</option>
+            <option value="airpods_4_anc" data-i18n="filter_ap4_anc">AirPods 4 (ANC) only</option>
+            <option value="airpods_4_any" data-i18n="filter_ap4_any">All AirPods 4</option>
+            <option value="airpods_pro_2" data-i18n="filter_pro2">AirPods Pro 2 / 3 only</option>
+            <option value="airpods_pro" data-i18n="filter_pro">AirPods Pro only</option>
+            <option value="airpods_max" data-i18n="filter_max">AirPods Max only</option>
           </select>
         </div>
         <div class="row">
-          <div class="row-label"><strong>名称匹配关键字</strong></div>
-          <input class="apple-input key" type="text" id="cfgNameFilter" aria-label="名称匹配关键字" placeholder="AirPods" />
+          <div class="row-label"><strong data-i18n="lbl_name_filter">Name Filter Keyword</strong></div>
+          <input class="apple-input key" type="text" id="cfgNameFilter" data-i18n-aria="lbl_name_filter" aria-label="Name Filter Keyword" placeholder="AirPods" />
         </div>
         <div class="row">
           <div class="row-label">
-            <strong>连接后设为默认音频输出</strong>
-            <span>优先切换至 A2DP 立体声通道</span>
+            <strong data-i18n="lbl_default_audio">Set as Default Audio Output</strong>
+            <span data-i18n="desc_default_audio">Prefer high-quality A2DP Stereo output</span>
           </div>
           <label class="apple-switch">
-            <input type="checkbox" id="cfgSetDefaultAudio" aria-label="连接后设为默认音频输出" />
+            <input type="checkbox" id="cfgSetDefaultAudio" data-i18n-aria="lbl_default_audio" aria-label="Set as Default Audio Output" />
             <span class="switch-slider"></span>
           </label>
         </div>
       </div>
 
-      <div class="group-title">全局快捷键</div>
+      <div class="group-title" data-i18n="group_hotkeys">Global Hotkeys</div>
       <div class="glass-card inset-group">
         <div class="row">
-          <div class="row-label"><strong>连接或断开此电脑</strong></div>
-          <input class="apple-input key" type="text" id="cfgHotkeyToggle" aria-label="连接或断开此电脑" placeholder="Ctrl+Alt+A" />
+          <div class="row-label"><strong data-i18n="lbl_hk_toggle">Connect or Disconnect PC</strong></div>
+          <input class="apple-input key" type="text" id="cfgHotkeyToggle" data-i18n-aria="lbl_hk_toggle" aria-label="Connect or Disconnect PC" placeholder="Ctrl+Alt+A" />
         </div>
         <div class="row">
-          <div class="row-label"><strong>断开电脑，切回手机</strong></div>
-          <input class="apple-input key" type="text" id="cfgHotkeyRelease" aria-label="断开电脑，切回手机" placeholder="Ctrl+Alt+S" />
+          <div class="row-label"><strong data-i18n="lbl_hk_release">Release to iPhone</strong></div>
+          <input class="apple-input key" type="text" id="cfgHotkeyRelease" data-i18n-aria="lbl_hk_release" aria-label="Release to iPhone" placeholder="Ctrl+Alt+S" />
         </div>
       </div>
 
-      <div class="group-head"><div class="group-title">靠近弹窗</div><button class="pill-btn" id="btnPreviewSettings">预览</button></div>
+      <div class="group-head"><div class="group-title" data-i18n="group_popup">Proximity Popup</div><button class="pill-btn" id="btnPreviewSettings" data-i18n="btn_preview">Preview</button></div>
       <div class="glass-card inset-group">
         <div class="row">
           <div class="row-label">
-            <strong>启用靠近弹窗</strong>
-            <span>检测到开盖时在右下角弹出卡片</span>
+            <strong data-i18n="lbl_popup_enabled">Enable Proximity Popup</strong>
+            <span data-i18n="desc_popup_enabled">Show a card in the bottom-right when the lid opens</span>
           </div>
           <label class="apple-switch">
-            <input type="checkbox" id="cfgPopupEnabled" aria-label="启用靠近弹窗" />
+            <input type="checkbox" id="cfgPopupEnabled" data-i18n-aria="lbl_popup_enabled" aria-label="Enable Proximity Popup" />
             <span class="switch-slider"></span>
           </label>
         </div>
         <div class="row">
-          <div class="row-label"><strong>自动收起（秒）</strong></div>
-          <input class="apple-input num" required type="number" id="cfgPopupHide" aria-label="自动收起（秒）" min="2" max="60" />
+          <div class="row-label"><strong data-i18n="lbl_popup_hide">Auto-hide (seconds)</strong></div>
+          <input class="apple-input num" required type="number" id="cfgPopupHide" data-i18n-aria="lbl_popup_hide" aria-label="Auto-hide (seconds)" min="2" max="60" />
         </div>
         <div class="row">
-          <div class="row-label"><strong>再次弹出间隔（秒）</strong></div>
-          <input class="apple-input num" required type="number" id="cfgPopupCooldown" aria-label="再次弹出间隔（秒）" min="1" max="300" />
+          <div class="row-label"><strong data-i18n="lbl_popup_cooldown">Cooldown (seconds)</strong></div>
+          <input class="apple-input num" required type="number" id="cfgPopupCooldown" data-i18n-aria="lbl_popup_cooldown" aria-label="Cooldown (seconds)" min="1" max="300" />
         </div>
         <div class="row">
           <div class="row-label">
-            <strong>触发信号强度（dBm）</strong>
-            <span>数值越大，需要靠得越近</span>
+            <strong data-i18n="lbl_popup_rssi">Trigger RSSI (dBm)</strong>
+            <span data-i18n="desc_popup_rssi">Higher value requires the case to be closer</span>
           </div>
-          <input class="apple-input num" required type="number" id="cfgPopupRssi" aria-label="触发信号强度（dBm）" min="-100" max="-30" />
+          <input class="apple-input num" required type="number" id="cfgPopupRssi" data-i18n-aria="lbl_popup_rssi" aria-label="Trigger RSSI (dBm)" min="-100" max="-30" />
         </div>
       </div>
 
-      <div class="group-title">通用</div>
+      <div class="group-title" data-i18n="group_general">General</div>
       <div class="glass-card inset-group">
         <div class="row">
-          <div class="row-label"><strong>外观</strong></div>
+          <div class="row-label"><strong data-i18n="lbl_language">Language</strong></div>
+          <select class="apple-select" id="cfgLanguage" data-i18n-aria="lbl_language" aria-label="Language">
+            <option value="system" data-i18n="lang_system">System</option>
+            <option value="en">English</option>
+            <option value="zh-CN">简体中文</option>
+          </select>
+        </div>
+        <div class="row">
+          <div class="row-label"><strong data-i18n="lbl_theme">Appearance</strong></div>
           <div class="mini-seg" id="themeSeg">
-            <button data-theme-val="system">自动</button>
-            <button data-theme-val="light">浅色</button>
-            <button data-theme-val="dark">深色</button>
+            <button data-theme-val="system" data-i18n="theme_system">Auto</button>
+            <button data-theme-val="light" data-i18n="theme_light">Light</button>
+            <button data-theme-val="dark" data-i18n="theme_dark">Dark</button>
           </div>
         </div>
         <div class="row">
           <div class="row-label">
-            <strong>登录 Windows 时启动</strong>
-            <span>启动后收起到系统托盘</span>
+            <strong data-i18n="lbl_autostart">Launch at Windows Sign-in</strong>
+            <span data-i18n="desc_autostart">Start minimized to the system tray</span>
           </div>
           <label class="apple-switch">
-            <input type="checkbox" id="cfgAutostart" aria-label="登录 Windows 时启动" />
+            <input type="checkbox" id="cfgAutostart" data-i18n-aria="lbl_autostart" aria-label="Launch at Windows Sign-in" />
             <span class="switch-slider"></span>
           </label>
         </div>
@@ -520,26 +528,322 @@ body:has(#view-device.active) .save-bar { display: none }
 
       <details class="glass-card diag-disclosure">
         <summary>
-          <span>诊断与日志</span>
+          <span data-i18n="diag_title">Diagnostics & Logs</span>
           <span class="meta" id="diagVersion">--</span>
         </summary>
         <div class="diag-body">
           <div id="diagMeta">--</div>
-          <div class="log-list" id="logList">暂无日志</div>
+          <div class="log-list" id="logList" data-i18n="logs_empty">No logs yet</div>
         </div>
       </details>
     </section>
   </main>
 
 <div class="save-bar" id="saveBar" aria-hidden="true">
-  <span>有未保存的更改</span>
-  <button id="btnDiscard">取消</button>
-  <button class="btn-save" id="btnSaveAll">保存</button>
+  <span data-i18n="unsaved_changes">Unsaved changes</span>
+  <button id="btnDiscard" data-i18n="btn_cancel">Cancel</button>
+  <button class="btn-save" id="btnSaveAll" data-i18n="btn_save">Save</button>
 </div>
 
 <div class="hud-toast" id="hudToast" role="status" aria-live="polite"></div>
 
 <script>
+  Object.assign(I18N.en, {
+    tab_device: 'Device',
+    tab_device_aria: 'Device status',
+    tab_shortcuts: 'Shortcuts',
+    tab_settings: 'Settings',
+    status_disconnected: 'Disconnected',
+    status_unpaired: 'Not paired',
+    status_connected: 'Connected',
+    status_connected_default: 'Connected · Default output',
+    btn_preview_popup: 'Preview',
+    btn_preview: 'Preview',
+    btn_refresh_aria: 'Refresh Bluetooth status',
+    loading_device: 'Loading device…',
+    meta_unpaired: 'Pair in Windows Bluetooth Settings or select a device in Settings',
+    meta_waiting_model: 'Waiting for model ID',
+    btn_force_release: 'Force Disconnect',
+    btn_force_release_title: 'Attempt to release the PC Bluetooth link even if status has not updated',
+    section_battery: 'Battery',
+    battery_updated: '{time} updated',
+    battery_waiting: 'Waiting for broadcast',
+    section_noise_control: 'Noise Control',
+    aap_probing: 'Checking',
+    aap_ready: 'Ready',
+    aap_not_applicable: 'Not supported',
+    aap_unavailable_on_windows: 'Windows limited',
+    aap_disconnected: 'Disconnected',
+    aap_error: 'Channel error',
+    aap_footnote_empty: 'No control channel details received yet',
+    mode_off: 'Off',
+    mode_anc: 'ANC',
+    mode_transparency: 'Transparency',
+    mode_adaptive: 'Adaptive',
+    group_lan: 'LAN API Server',
+    lbl_http_enabled: 'Enable Shortcuts API',
+    http_sub_default: 'For quick switching from iPhone on the same Wi-Fi',
+    http_running: 'Running · Port {port}',
+    http_stopped: 'Stopped',
+    lbl_lan_ip: 'LAN Address',
+    desc_lan_ip: 'Pick the subnet reachable from your iPhone',
+    lbl_http_port: 'Port',
+    http_port_default: 'Default 17321. Click Save to apply changes.',
+    http_port_hint: 'Current port {port}. Click Save to apply.',
+    lbl_token: 'Access Token',
+    btn_show: 'Show',
+    btn_hide: 'Hide',
+    btn_copy: 'Copy',
+    btn_reset: 'Reset',
+    btn_reset_confirm: 'Confirm Reset',
+    btn_reset_title: 'Regenerate token; previously copied URLs will stop working',
+    lbl_self_test: 'Self-Test',
+    http_test_idle: 'Verify IP, port, and token authentication',
+    http_testing: 'Checking {ip}',
+    btn_test: 'Test',
+    btn_testing: 'Testing…',
+    group_endpoints: 'Copy API Endpoints',
+    auth_query: 'URL Param',
+    auth_bearer: 'Bearer Header',
+    ep_bearer_header: 'Authorization Header Value',
+    ep_copy_header: 'Copy Header',
+    ep_release: 'Switch to iPhone',
+    ep_connect: 'Switch to PC',
+    ep_status: 'Status & Battery',
+    ep_mode: 'Noise Control Mode',
+    ep_mode_limited: 'Noise Control Mode (limited)',
+    ep_json_body: 'request body',
+    group_recipe: 'iPhone Shortcut Steps',
+    recipe_release: 'To iPhone',
+    recipe_connect: 'To PC',
+    recipe_mode: 'Noise Mode',
+    recipe_release_1: 'Add <b>Get Contents of URL</b>, paste the "Switch to iPhone" URL above, and use GET or POST.',
+    recipe_release_2: 'Optionally add a short <b>Wait</b> so the PC finishes disconnecting.',
+    recipe_release_3: 'Add <b>Set Playback Destination</b> and pick your <b>AirPods</b>.',
+    recipe_connect_1: 'Add <b>Get Contents of URL</b>, paste the "Switch to PC" URL above, and use GET or POST.',
+    recipe_connect_2: 'Enable <b>Set as Default Audio Output</b> in Settings to switch playback automatically.',
+    recipe_mode_1: 'Add <b>Get Contents of URL</b>, paste the <b>/api/mode</b> URL above, and use POST.',
+    recipe_mode_2: 'Set Request Body to JSON, add key <b>mode</b> with value anc, transparency, adaptive, or off.',
+    recipe_mode_3_ok: 'Control channel is ready.',
+    recipe_mode_3_na: 'Control channel is currently unavailable. Check Noise Control status on the Device tab.',
+    recipe_bearer_step: 'Add an <b>Authorization</b> header with the Bearer value copied above.',
+    recipe_triggers: 'Triggers',
+    chip_action_btn: 'Action Button',
+    chip_back_tap: 'Back Tap',
+    chip_control_center: 'Home / Control Center',
+    chip_automation: 'App Automation',
+    group_firewall: 'Windows Firewall Reference',
+    fw_allow: 'Allow Rule',
+    fw_remove: 'Remove Rule',
+    lbl_fw_cmd: 'Admin PowerShell Command',
+    desc_fw_cmd: 'Run manually if your iPhone times out reaching this PC',
+    btn_copy_cmd: 'Copy Command',
+    note_fw: 'If it still times out, check router AP isolation, guest Wi-Fi, or pick another adapter IP above.',
+    group_device: 'Device',
+    lbl_target_device: 'Target Bluetooth Device',
+    desc_target_device: 'Paired Classic Bluetooth AirPods',
+    opt_auto_device: 'Auto match (by keyword)',
+    opt_connected_suffix: ' (Connected)',
+    opt_unavailable_prefix: 'Unavailable · ',
+    lbl_ble_filter: 'BLE Model Filter',
+    desc_ble_filter: 'Show battery only for the selected model',
+    filter_auto: 'Auto match',
+    filter_ap3: 'AirPods 3 only',
+    filter_ap4: 'AirPods 4 only',
+    filter_ap4_anc: 'AirPods 4 (ANC) only',
+    filter_ap4_any: 'All AirPods 4',
+    filter_pro2: 'AirPods Pro 2 / 3 only',
+    filter_pro: 'AirPods Pro only',
+    filter_max: 'AirPods Max only',
+    lbl_name_filter: 'Name Filter Keyword',
+    lbl_default_audio: 'Set as Default Audio Output',
+    desc_default_audio: 'Prefer high-quality A2DP Stereo output',
+    group_hotkeys: 'Global Hotkeys',
+    lbl_hk_toggle: 'Connect or Disconnect PC',
+    lbl_hk_release: 'Release to iPhone',
+    group_popup: 'Proximity Popup',
+    lbl_popup_enabled: 'Enable Proximity Popup',
+    desc_popup_enabled: 'Show a card in the bottom-right when the lid opens',
+    lbl_popup_hide: 'Auto-hide (seconds)',
+    lbl_popup_cooldown: 'Cooldown (seconds)',
+    lbl_popup_rssi: 'Trigger RSSI (dBm)',
+    desc_popup_rssi: 'Higher value requires the case to be closer',
+    group_general: 'General',
+    lbl_language: 'Language',
+    lang_system: 'System',
+    lbl_theme: 'Appearance',
+    theme_system: 'Auto',
+    theme_light: 'Light',
+    theme_dark: 'Dark',
+    lbl_autostart: 'Launch at Windows Sign-in',
+    desc_autostart: 'Start minimized to the system tray',
+    diag_title: 'Diagnostics & Logs',
+    diag_meta: 'Config Path: {path}\nBLE Watcher: {ble} · Paired: {count} · AAP PSM 0x1001',
+    diag_ble_running: 'Running',
+    diag_ble_stopped: 'Stopped',
+    logs_empty: 'No logs yet',
+    unsaved_changes: 'Unsaved changes',
+    btn_cancel: 'Cancel',
+    btn_save: 'Save',
+    hud_copy_fail: 'Could not write to clipboard',
+    hud_copied: 'Copied {label}',
+    hud_refreshed: 'Device status refreshed',
+    hud_saved: 'Settings saved',
+    hud_reset_warn: 'Existing Shortcuts using the old token will stop working',
+    label_token: 'access token',
+    label_bearer: 'Bearer header value',
+    label_firewall_cmd: 'firewall command',
+    label_endpoint: '"{title}" URL',
+  });
+  Object.assign(I18N['zh-CN'], {
+    tab_device: '设备',
+    tab_device_aria: '设备状态',
+    tab_shortcuts: '快捷指令',
+    tab_settings: '偏好设置',
+    status_disconnected: '未连接',
+    status_unpaired: '尚未配对',
+    status_connected: '已连接',
+    status_connected_default: '已连接 · 默认输出',
+    btn_preview_popup: '预览弹窗',
+    btn_preview: '预览',
+    btn_refresh_aria: '刷新蓝牙状态',
+    loading_device: '正在读取设备…',
+    meta_unpaired: '请在 Windows 蓝牙设置中配对，或在偏好设置中选择设备',
+    meta_waiting_model: '等待识别型号',
+    btn_force_release: '强制断开',
+    btn_force_release_title: '即使连接状态未更新，也尝试释放电脑蓝牙链路',
+    section_battery: '电池',
+    battery_updated: '{time} 更新',
+    battery_waiting: '等待耳机广播',
+    section_noise_control: '噪声控制',
+    aap_probing: '探测中',
+    aap_ready: '可控制',
+    aap_not_applicable: '机型不支持',
+    aap_unavailable_on_windows: 'Windows 受限',
+    aap_disconnected: '未连接',
+    aap_error: '通道异常',
+    aap_footnote_empty: '尚未收到设备的控制通道信息',
+    mode_off: '关闭',
+    mode_anc: '降噪',
+    mode_transparency: '通透',
+    mode_adaptive: '自适应',
+    group_lan: '局域网服务',
+    lbl_http_enabled: '启用快捷指令接口',
+    http_sub_default: '供同 Wi-Fi 下 iPhone 秒切触发',
+    http_running: '运行中 · 端口 {port}',
+    http_stopped: '服务已停止',
+    lbl_lan_ip: '局域网地址',
+    desc_lan_ip: '选择与 iPhone 相同的 Wi-Fi 网段',
+    lbl_http_port: '监听端口',
+    http_port_default: '默认 17321，修改后点底部保存生效',
+    http_port_hint: '当前端口 {port}，修改后点保存',
+    lbl_token: '访问令牌',
+    btn_show: '显示',
+    btn_hide: '隐藏',
+    btn_copy: '复制',
+    btn_reset: '重置',
+    btn_reset_confirm: '确认重置',
+    btn_reset_title: '重新生成访问令牌，先前复制的地址将失效',
+    lbl_self_test: '接口自检',
+    http_test_idle: '验证当前 IP、端口与 Token 鉴权',
+    http_testing: '正在访问 {ip}',
+    btn_test: '测试',
+    btn_testing: '测试中…',
+    group_endpoints: '一键复制调用地址',
+    auth_query: 'URL 参数',
+    auth_bearer: 'Bearer 头',
+    ep_bearer_header: 'Authorization 请求头值',
+    ep_copy_header: '复制头',
+    ep_release: '切回手机',
+    ep_connect: '切回电脑',
+    ep_status: '查询状态与电量',
+    ep_mode: '切换降噪模式',
+    ep_mode_limited: '切换降噪模式（当前受限）',
+    ep_json_body: '请求体示例',
+    group_recipe: 'iPhone 快捷指令步骤',
+    recipe_release: '切回手机',
+    recipe_connect: '切回电脑',
+    recipe_mode: '切换降噪',
+    recipe_release_1: '添加 <b>获取 URL 内容</b>，粘贴上方「切回手机」地址，方法选择 GET 或 POST。',
+    recipe_release_2: '需要时加入短暂的<b>等待</b>，让电脑完成断开。',
+    recipe_release_3: '添加 <b>设定播放目的地</b>，选择你的 <b>AirPods</b>。',
+    recipe_connect_1: '添加 <b>获取 URL 内容</b>，粘贴上方「切回电脑」地址，方法选择 GET 或 POST。',
+    recipe_connect_2: '如需同时切换声音输出，请在偏好设置中打开<b>连接后设为默认音频输出</b>。',
+    recipe_mode_1: '添加 <b>获取 URL 内容</b>，粘贴上方 <b>/api/mode</b> 地址，方法选择 POST。',
+    recipe_mode_2: '请求体选择 JSON，添加字段 <b>mode</b>，填入 anc、transparency、adaptive 或 off。',
+    recipe_mode_3_ok: '控制通道可用。',
+    recipe_mode_3_na: '控制通道暂不可用，请先检查设备页的噪声控制状态。',
+    recipe_bearer_step: '添加 <b>Authorization</b> 请求头，填入上方复制的 Bearer 头值。',
+    recipe_triggers: '触发方式',
+    chip_action_btn: '操作按钮',
+    chip_back_tap: '轻点背面',
+    chip_control_center: '桌面 / 控制中心',
+    chip_automation: 'App 自动化',
+    group_firewall: 'Windows 防火墙参考',
+    fw_allow: '放行规则',
+    fw_remove: '撤销规则',
+    lbl_fw_cmd: '管理员 PowerShell 命令',
+    desc_fw_cmd: '手机连接超时时，可复制命令手动执行',
+    btn_copy_cmd: '复制命令',
+    note_fw: '若放行后仍超时，请检查路由器是否开启 AP 隔离、访客 Wi-Fi，或尝试切换上方其他网卡 IP。',
+    group_device: '设备',
+    lbl_target_device: '目标蓝牙设备',
+    desc_target_device: '已配对的经典蓝牙 AirPods',
+    opt_auto_device: '自动匹配（按关键字）',
+    opt_connected_suffix: '（已连接）',
+    opt_unavailable_prefix: '暂不可用 · ',
+    lbl_ble_filter: '广播型号',
+    desc_ble_filter: '仅显示所选型号的电量',
+    filter_auto: '自动匹配',
+    filter_ap3: '仅 AirPods 3',
+    filter_ap4: '仅 AirPods 4 (标准版)',
+    filter_ap4_anc: '仅 AirPods 4 (主动降噪版)',
+    filter_ap4_any: '仅 AirPods 4 全系',
+    filter_pro2: '仅 AirPods Pro 2 / 3',
+    filter_pro: '仅 AirPods Pro',
+    filter_max: '仅 AirPods Max',
+    lbl_name_filter: '名称匹配关键字',
+    lbl_default_audio: '连接后设为默认音频输出',
+    desc_default_audio: '优先切换至 A2DP 立体声通道',
+    group_hotkeys: '全局快捷键',
+    lbl_hk_toggle: '连接或断开此电脑',
+    lbl_hk_release: '断开电脑，切回手机',
+    group_popup: '靠近弹窗',
+    lbl_popup_enabled: '启用靠近弹窗',
+    desc_popup_enabled: '检测到开盖时在右下角弹出卡片',
+    lbl_popup_hide: '自动收起（秒）',
+    lbl_popup_cooldown: '再次弹出间隔（秒）',
+    lbl_popup_rssi: '触发信号强度（dBm）',
+    desc_popup_rssi: '数值越大，需要靠得越近',
+    group_general: '通用',
+    lbl_language: '语言',
+    lang_system: '跟随系统',
+    lbl_theme: '外观',
+    theme_system: '自动',
+    theme_light: '浅色',
+    theme_dark: '深色',
+    lbl_autostart: '登录 Windows 时启动',
+    desc_autostart: '启动后收起到系统托盘',
+    diag_title: '诊断与日志',
+    diag_meta: '配置路径　{path}\nBLE 监听　{ble} · 已配对 {count} 台 · AAP PSM 0x1001',
+    diag_ble_running: '运行中',
+    diag_ble_stopped: '未启动',
+    logs_empty: '暂无日志',
+    unsaved_changes: '有未保存的更改',
+    btn_cancel: '取消',
+    btn_save: '保存',
+    hud_copy_fail: '无法写入剪贴板',
+    hud_copied: '已复制{label}',
+    hud_refreshed: '已刷新设备状态',
+    hud_saved: '设置已保存',
+    hud_reset_warn: '重置后，原有快捷指令中的令牌将失效',
+    label_token: '访问令牌',
+    label_bearer: ' Bearer 请求头值',
+    label_firewall_cmd: '防火墙命令',
+    label_endpoint: '「{title}」地址',
+  });
+  applyI18nAttrs();
+
   let currentPayload, dirty = false, saving = false;
   let tokenVisible = false, authMode = 'query', activeRecipe = 'release', fwMode = 'allow';
   const tabs = [...document.querySelectorAll('.top-seg-btn')];
@@ -562,11 +866,11 @@ body:has(#view-device.active) .save-bar { display: none }
       document.body.append(input);
       try {
         input.select();
-        if (!document.execCommand('copy')) return showHud('无法写入剪贴板');
-      } catch { return showHud('无法写入剪贴板'); }
+        if (!document.execCommand('copy')) return showHud(t('hud_copy_fail'));
+      } catch { return showHud(t('hud_copy_fail')); }
       finally { input.remove(); }
     }
-    showHud('已复制' + label);
+    showHud(t('hud_copied', {label}));
   }
 
   tabs.forEach((btn, index) => {
@@ -596,7 +900,8 @@ body:has(#view-device.active) .save-bar { display: none }
     };
   });
 
-  const rings = ['左耳','右耳','充电盒'].map(label => {
+  const podKeys = ['pod_left', 'pod_right', 'pod_case'];
+  const rings = podKeys.map(key => {
     const el = document.createElement('div');
     el.className = 'battery';
     el.setAttribute('role', 'listitem');
@@ -605,7 +910,7 @@ body:has(#view-device.active) .save-bar { display: none }
         <circle cx="30" cy="30" r="27"/>
         <circle class="level" cx="30" cy="30" r="27" pathLength="100" stroke-dasharray="100"/>
       </svg><span class="pct"></span></div>
-      <div class="description"><strong>${label}</strong><span></span></div>`;
+      <div class="description"><strong class="pod-label"></strong><span class="pod-status"></span></div>`;
     $('batteries').append(el);
     return part => {
       const {level, tone, text, status} = battery(part);
@@ -615,7 +920,8 @@ body:has(#view-device.active) .save-bar { display: none }
       arc.style.visibility = level ? 'visible' : 'hidden';
       arc.style.strokeDashoffset = 100 - (level ?? 0);
       el.querySelector('.pct').textContent = text;
-      el.querySelector('.description span').textContent = status;
+      el.querySelector('.pod-label').textContent = t(key);
+      el.querySelector('.pod-status').textContent = status;
     };
   });
 
@@ -624,13 +930,13 @@ body:has(#view-device.active) .save-bar { display: none }
     $('heroCard').classList.toggle('is-online', snap.connected);
     $('connPill').classList.toggle('online', snap.connected);
     $('connPillText').textContent = snap.connected
-      ? (snap.is_default_audio_output ? '已连接 · 默认输出' : '已连接')
-      : (snap.target_address ? '未连接' : '尚未配对');
+      ? t(snap.is_default_audio_output ? 'status_connected_default' : 'status_connected')
+      : t(snap.target_address ? 'status_disconnected' : 'status_unpaired');
     const name = snap.target_address ? snap.device_name : (snap.model ? snap.model_display_name : 'AirPods');
     $('deviceName').textContent = $('deviceName').title = name;
     const meta = [];
-    if (!snap.target_address) meta.push('请在 Windows 蓝牙设置中配对，或在偏好设置中选择设备');
-    else if (!snap.model) meta.push('等待识别型号');
+    if (!snap.target_address) meta.push(t('meta_unpaired'));
+    else if (!snap.model) meta.push(t('meta_waiting_model'));
     else if (snap.model_display_name !== name) meta.push(snap.model_display_name);
     if (snap.rssi != null && snap.rssi !== -127) meta.push(snap.rssi + ' dBm');
     $('deviceMeta').textContent = $('deviceMeta').title = meta.join(' · ');
@@ -638,14 +944,14 @@ body:has(#view-device.active) .save-bar { display: none }
     updateDevices(snap);
     [snap.left, snap.right, snap.case].forEach((part, i) => rings[i](part));
     $('batteryTime').textContent = snap.last_ble_seen
-      ? new Date(snap.last_ble_seen).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'}) + ' 更新'
-      : '等待耳机广播';
+      ? t('battery_updated', {time: new Date(snap.last_ble_seen).toLocaleTimeString(currentLang, {hour:'2-digit', minute:'2-digit'})})
+      : t('battery_waiting');
 
     const aap = snap.aap;
-    const states = {ready:'可控制', not_applicable:'机型不支持', unavailable_on_windows:'Windows 受限',
-      disconnected:'未连接', error:'通道异常'};
-    $('aapStateLabel').textContent = states[aap.state] || '等待探测';
-    $('aapFootnote').textContent = aap.reason || '尚未收到设备的控制通道信息';
+    const states = {ready:'aap_ready', not_applicable:'aap_not_applicable', unavailable_on_windows:'aap_unavailable_on_windows',
+      disconnected:'aap_disconnected', error:'aap_error'};
+    $('aapStateLabel').textContent = t(states[aap.state] || 'aap_probing');
+    $('aapFootnote').textContent = aap.reason || t('aap_footnote_empty');
     document.querySelectorAll('.mode-btn').forEach(btn => {
       const mode = btn.dataset.mode;
       const pressed = snap.listening_mode === mode && aap.can_control_on_host;
@@ -661,7 +967,7 @@ body:has(#view-device.active) .save-bar { display: none }
     if ($('aapHint').open) $('aapFootnote').scrollIntoView({block:'nearest'});
   };
   $('btnRefresh').onclick = () => { $('btnRefresh').disabled = true; post('refresh'); };
-  window.__onRefresh = () => { $('btnRefresh').disabled = false; showHud('已刷新设备状态'); };
+  window.__onRefresh = () => { $('btnRefresh').disabled = false; showHud(t('hud_refreshed')); };
   $('btnPreviewPopup').onclick = $('btnPreviewSettings').onclick = () => post('preview_popup');
   document.querySelectorAll('.mode-btn').forEach(btn => {
     btn.onclick = () => post('set_mode', {mode:btn.dataset.mode});
@@ -674,10 +980,10 @@ body:has(#view-device.active) .save-bar { display: none }
     const btn = $('btnToggleToken');
     if (tokenVisible) {
       el.textContent = tok || '--';
-      btn.textContent = '隐藏';
+      btn.textContent = t('btn_hide');
     } else {
       el.textContent = tok ? '••••••••••••' + tok.slice(-4) : '--';
-      btn.textContent = '显示';
+      btn.textContent = t('btn_show');
     }
   }
 
@@ -699,7 +1005,7 @@ body:has(#view-device.active) .save-bar { display: none }
       const label = document.createElement('div');
       label.className = 'row-label';
       const st = document.createElement('strong');
-      st.textContent = 'Authorization 请求头值';
+      st.textContent = t('ep_bearer_header');
       const sp = document.createElement('span');
       sp.className = 'url-preview';
       sp.textContent = tokenVisible ? headerVal : 'Bearer ••••••••••••' + (cfg.api_token || '').slice(-4);
@@ -707,8 +1013,8 @@ body:has(#view-device.active) .save-bar { display: none }
       label.appendChild(sp);
       const b = document.createElement('button');
       b.className = 'pill-btn accent';
-      b.textContent = '复制头';
-      b.addEventListener('click', () => copyText(headerVal, ' Bearer 请求头值'));
+      b.textContent = t('ep_copy_header');
+      b.addEventListener('click', () => copyText(headerVal, t('label_bearer')));
       hRow.appendChild(label);
       hRow.appendChild(b);
       list.appendChild(hRow);
@@ -718,28 +1024,28 @@ body:has(#view-device.active) .save-bar { display: none }
       {
         method: 'POST/GET',
         cls: '',
-        title: '切回手机',
+        title: t('ep_release'),
         url: `${base}/api/release${q}`,
         primary: authMode === 'query',
       },
       {
         method: 'POST/GET',
         cls: '',
-        title: '切回电脑',
+        title: t('ep_connect'),
         url: `${base}/api/connect${q}`,
         primary: false,
       },
       {
         method: 'GET',
         cls: 'get',
-        title: '查询状态与电量',
+        title: t('ep_status'),
         url: `${base}/api/status${q}`,
         primary: false,
       },
       {
         method: 'POST',
         cls: 'post',
-        title: aap.can_control_on_host ? '切换降噪模式' : '切换降噪模式（当前受限）',
+        title: t(aap.can_control_on_host ? 'ep_mode' : 'ep_mode_limited'),
         url: `${base}/api/mode${q}`,
         jsonBody: '{"mode":"anc"}',
         primary: false,
@@ -777,13 +1083,13 @@ body:has(#view-device.active) .save-bar { display: none }
         jb.className = 'pill-btn';
         jb.textContent = 'JSON';
         jb.title = item.jsonBody;
-        jb.addEventListener('click', () => copyText(item.jsonBody, '请求体示例'));
+        jb.addEventListener('click', () => copyText(item.jsonBody, t('ep_json_body')));
         actions.appendChild(jb);
       }
       const btn = document.createElement('button');
       btn.className = 'pill-btn' + (item.primary ? ' accent' : '');
-      btn.textContent = '复制';
-      btn.addEventListener('click', () => copyText(item.url, '「' + item.title + '」地址'));
+      btn.textContent = t('btn_copy');
+      btn.addEventListener('click', () => copyText(item.url, t('label_endpoint', {title: item.title})));
       actions.appendChild(btn);
 
       row.appendChild(left);
@@ -795,23 +1101,12 @@ body:has(#view-device.active) .save-bar { display: none }
   function renderRecipe() {
     const aap = (currentPayload && currentPayload.snapshot && currentPayload.snapshot.aap) || {};
     const recipes = {
-      release: [
-        '添加 <b>获取 URL 内容</b>，粘贴上方「切回手机」地址，方法选择 GET 或 POST。',
-        '需要时加入短暂的<b>等待</b>，让电脑完成断开。',
-        '添加 <b>设定播放目的地</b>，选择你的 <b>AirPods</b>。',
-      ],
-      connect: [
-        '添加 <b>获取 URL 内容</b>，粘贴上方「切回电脑」地址，方法选择 GET 或 POST。',
-        '如需同时切换声音输出，请在偏好设置中打开<b>连接后设为默认音频输出</b>。',
-      ],
-      mode: [
-        '添加 <b>获取 URL 内容</b>，粘贴上方 <b>/api/mode</b> 地址，方法选择 POST。',
-        '请求体选择 JSON，添加字段 <b>mode</b>，填入 anc、transparency、adaptive 或 off。',
-        aap.can_control_on_host ? '控制通道可用。' : '控制通道暂不可用，请先检查设备页的噪声控制状态。',
-      ],
+      release: [t('recipe_release_1'), t('recipe_release_2'), t('recipe_release_3')],
+      connect: [t('recipe_connect_1'), t('recipe_connect_2')],
+      mode: [t('recipe_mode_1'), t('recipe_mode_2'), t(aap.can_control_on_host ? 'recipe_mode_3_ok' : 'recipe_mode_3_na')],
     };
     if (authMode === 'bearer') {
-      recipes[activeRecipe].splice(1, 0, '添加 <b>Authorization</b> 请求头，填入上方复制的 Bearer 头值。');
+      recipes[activeRecipe].splice(1, 0, t('recipe_bearer_step'));
     }
     const box = $('recipeSteps');
     box.innerHTML = '';
@@ -833,8 +1128,8 @@ body:has(#view-device.active) .save-bar { display: none }
   function renderNetwork(payload) {
     const {config:cfg, snapshot:snap, lan_ips} = payload;
     $('httpStatusDot').classList.toggle('on', snap.http_running);
-    $('httpSubLabel').textContent = snap.http_running ? '运行中 · 端口 ' + cfg.http_port : '服务已停止';
-    $('httpPortHint').textContent = '当前端口 ' + cfg.http_port + '，修改后点保存';
+    $('httpSubLabel').textContent = snap.http_running ? t('http_running', {port: cfg.http_port}) : t('http_stopped');
+    $('httpPortHint').textContent = t('http_port_hint', {port: cfg.http_port});
     const list = $('lanIpSelect');
     const previous = list.value;
     const ips = lan_ips.length ? lan_ips : ['127.0.0.1'];
@@ -852,12 +1147,12 @@ body:has(#view-device.active) .save-bar { display: none }
     renderTokenDisplay();
     renderEndpoints();
   };
-  $('btnCopyToken').onclick = () => copyText(currentPayload.config.api_token, '访问令牌');
+  $('btnCopyToken').onclick = () => copyText(currentPayload.config.api_token, t('label_token'));
   let resetTimer;
   function clearReset() {
     clearTimeout(resetTimer);
     resetTimer = undefined;
-    $('btnResetToken').textContent = '重置';
+    $('btnResetToken').textContent = t('btn_reset');
   }
   $('btnResetToken').onclick = () => {
     if (resetTimer) {
@@ -865,25 +1160,25 @@ body:has(#view-device.active) .save-bar { display: none }
       tokenVisible = false;
       post('regenerate_token');
     } else {
-      $('btnResetToken').textContent = '确认重置';
-      showHud('重置后，原有快捷指令中的令牌将失效');
+      $('btnResetToken').textContent = t('btn_reset_confirm');
+      showHud(t('hud_reset_warn'));
       resetTimer = setTimeout(clearReset, 5000);
     }
   };
   $('btnTestApi').onclick = () => {
     $('btnTestApi').disabled = true;
-    $('btnTestApi').textContent = '测试中…';
-    $('httpTestResult').textContent = '正在访问 ' + $('lanIpSelect').value;
+    $('btnTestApi').textContent = t('btn_testing');
+    $('httpTestResult').textContent = t('http_testing', {ip: $('lanIpSelect').value});
     $('httpTestResult').className = 'test-status';
     post('test_http_api', {host:$('lanIpSelect').value});
   };
   window.__onHttpTestResult = result => {
     $('btnTestApi').disabled = false;
-    $('btnTestApi').textContent = '测试';
+    $('btnTestApi').textContent = t('btn_test');
     $('httpTestResult').textContent = result.detail;
     $('httpTestResult').className = 'test-status ' + (result.ok ? 'ok' : 'err');
   };
-  $('btnCopyFirewall').onclick = () => copyText($('firewallCmd').textContent, '防火墙命令');
+  $('btnCopyFirewall').onclick = () => copyText($('firewallCmd').textContent, t('label_firewall_cmd'));
   function segment(id, select) {
     const buttons = $(id).querySelectorAll('button');
     buttons.forEach(button => {
@@ -909,17 +1204,25 @@ body:has(#view-device.active) .save-bar { display: none }
     cfgNameFilter:'target_device_name_filter', cfgBleModelFilter:'ble_model_filter',
     cfgSetDefaultAudio:'set_default_audio_on_connect', cfgHotkeyToggle:'hotkey_toggle',
     cfgHotkeyRelease:'hotkey_release', cfgPopupEnabled:'popup_enabled', cfgPopupHide:'popup_auto_hide_secs',
-    cfgPopupCooldown:'popup_cooldown_secs', cfgPopupRssi:'popup_min_rssi', cfgAutostart:'launch_at_startup',
+    cfgPopupCooldown:'popup_cooldown_secs', cfgPopupRssi:'popup_min_rssi', cfgLanguage:'language',
+    cfgAutostart:'launch_at_startup',
   };
   const draft = new Map();
+  function rerenderAll() {
+    if (!currentPayload) return;
+    renderDevice(currentPayload.snapshot);
+    renderSettings();
+    renderNetwork(currentPayload);
+    if (diagnostics.open) renderDiagnostics();
+  }
   function renderSettings() {
     const {config, autostart_enabled, snapshot} = currentPayload;
     const list = $('cfgTargetDevice');
     const selected = draft.has('target_device_address') ? list.value : config.target_device_address;
-    list.replaceChildren(new Option('自动匹配（按关键字）',''));
-    snapshot.paired_devices.forEach(d => list.add(new Option(d.name + (d.connected ? '（已连接）' : ''), d.address_formatted)));
+    list.replaceChildren(new Option(t('opt_auto_device'),''));
+    snapshot.paired_devices.forEach(d => list.add(new Option(d.name + (d.connected ? t('opt_connected_suffix') : ''), d.address_formatted)));
     if (selected && ![...list.options].some(opt => opt.value === selected)) {
-      list.add(new Option('暂不可用 · ' + selected, selected));
+      list.add(new Option(t('opt_unavailable_prefix') + selected, selected));
     }
     list.value = selected || '';
     if (!draft.has('theme')) setThemeUI(config.theme);
@@ -973,6 +1276,10 @@ body:has(#view-device.active) .save-bar { display: none }
     el.addEventListener(immediate ? 'change' : 'input', () => {
       const value = el.type === 'checkbox' ? el.checked : el.type === 'number' ? el.valueAsNumber
         : id === 'cfgTargetDevice' ? el.value || null : el.value.trim() || el.placeholder;
+      if (key === 'language') {
+        setLangUI(value, value === 'system' ? currentPayload?.resolved_language : value);
+        rerenderAll();
+      }
       changeField(key, value, immediate);
     });
   });
@@ -988,25 +1295,33 @@ body:has(#view-device.active) .save-bar { display: none }
       currentPayload.config = result.config;
       currentPayload.autostart_enabled = result.config.launch_at_startup;
       draft.clear();
+      setLangUI(result.config.language, result.config.language === 'system' ? currentPayload.resolved_language : result.config.language);
+      renderDevice(currentPayload.snapshot);
       renderSettings();
       renderNetwork(currentPayload);
+      if (diagnostics.open) renderDiagnostics();
     }
     syncSaveBar();
-    showHud(result.ok ? '设置已保存' : result.message);
+    showHud(result.ok ? t('hud_saved') : result.message);
   };
   $('btnSaveAll').onclick = saveNow;
   $('btnDiscard').onclick = () => {
     draft.clear();
-    renderSettings();
+    setLangUI(currentPayload.config.language, currentPayload.resolved_language);
+    rerenderAll();
     syncSaveBar();
   };
 
   function renderDiagnostics() {
     const {snapshot:snap, config_path} = currentPayload;
-    $('diagMeta').textContent = `配置路径　${config_path}\nBLE 监听　${snap.ble_watcher_running ? '运行中' : '未启动'} · 已配对 ${snap.paired_devices.length} 台 · AAP PSM 0x1001`;
+    $('diagMeta').textContent = t('diag_meta', {
+      path: config_path,
+      ble: t(snap.ble_watcher_running ? 'diag_ble_running' : 'diag_ble_stopped'),
+      count: snap.paired_devices.length,
+    });
     $('logList').textContent = snap.recent_logs.slice().reverse().map(entry =>
-      '[' + new Date(entry.timestamp).toLocaleTimeString('zh-CN') + '] ' + entry.message
-    ).join('\n') || '暂无日志';
+      '[' + new Date(entry.timestamp).toLocaleTimeString(currentLang) + '] ' + entry.message
+    ).join('\n') || t('logs_empty');
   }
   const diagnostics = document.querySelector('.diag-disclosure');
   diagnostics.ontoggle = () => {
@@ -1018,11 +1333,12 @@ body:has(#view-device.active) .save-bar { display: none }
   let settingsKey, networkKey;
   window.__updateAppState = payload => {
     currentPayload = payload;
-    const {config, snapshot:snap, lan_ips, autostart_enabled} = payload;
+    const {config, snapshot:snap, lan_ips, autostart_enabled, resolved_language} = payload;
+    if (!draft.has('language')) setLangUI(config.language, resolved_language);
     renderDevice(snap);
-    const form = JSON.stringify([config, autostart_enabled, snap.paired_devices]);
+    const form = JSON.stringify([config, autostart_enabled, snap.paired_devices, currentLang]);
     if (form !== settingsKey) { renderSettings(); settingsKey = form; }
-    const network = JSON.stringify([lan_ips, config.api_token, config.http_port, snap.http_running, snap.aap.can_control_on_host]);
+    const network = JSON.stringify([lan_ips, config.api_token, config.http_port, snap.http_running, snap.aap.can_control_on_host, currentLang]);
     if (network !== networkKey) { renderNetwork(payload); networkKey = network; }
     $('diagVersion').textContent = 'v' + snap.version;
     if (diagnostics.open) renderDiagnostics();

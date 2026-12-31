@@ -16,6 +16,7 @@ use crate::bluetooth::controller::SwitchResult;
 use crate::config::{firewall_hint_command, list_lan_ipv4_addresses, AppConfig};
 use crate::hotkey::{GlobalHotkeyManager, HotkeyAction};
 use crate::http_api::{start_http_server, HttpServerHandle};
+use crate::i18n::{set_active_lang, Lang};
 use crate::model::ListeningMode;
 use crate::service::{AppEvent, AppService};
 use crate::ui::tray::{
@@ -159,10 +160,12 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
 
     let mut dashboard = View::new(Page::Dashboard, &dashboard_window, proxy.clone())?;
 
+    let initial_lang = service.lang();
+    set_active_lang(initial_lang);
     let (popup_width, popup_height) = POPUP_SIZE;
     let popup_window = {
         let mut builder = WindowBuilder::new()
-            .with_title("AirPods 靠近弹窗")
+            .with_title(initial_lang.pick("AirPods Proximity Popup", "AirPods 靠近弹窗"))
             .with_inner_size(LogicalSize::new(popup_width, popup_height))
             .with_decorations(false)
             .with_transparent(true)
@@ -190,7 +193,7 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
     // Build System Tray
     let initial_snap = service.snapshot();
     let initial_autostart = autostart::is_autostart_enabled();
-    let mut tray = TrayController::build(&initial_snap, initial_autostart)?;
+    let mut tray = TrayController::build(&initial_snap, initial_autostart, initial_lang)?;
 
     // Register Global Hotkeys
     let cfg = service.config();
@@ -215,7 +218,13 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
             Some(mgr)
         }
         Err(e) => {
-            service.push_log("WARN", format!("初始化全局快捷键失败: {}", e));
+            service.push_log(
+                "WARN",
+                initial_lang.pick(
+                    format!("Failed to initialize global hotkeys: {}", e),
+                    format!("初始化全局快捷键失败: {}", e),
+                ),
+            );
             None
         }
     };
@@ -228,14 +237,26 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
     let _ble_handle = match start_ble_watcher(ble_tx) {
         Ok(h) => {
             service.set_ble_watcher_running(true);
-            service.push_log("INFO", "已启动 Windows BLE 广播监听 (Apple 0x004C / 0x07)");
+            service.push_log(
+                "INFO",
+                initial_lang.pick(
+                    "Started Windows BLE advertisement watcher (Apple 0x004C / 0x07)",
+                    "已启动 Windows BLE 广播监听 (Apple 0x004C / 0x07)",
+                ),
+            );
             Some(h)
         }
         Err(e) => {
             service.set_ble_watcher_running(false);
             service.push_log(
                 "WARN",
-                format!("启动 BLE 监听失败（可能无蓝牙适配器）: {}", e),
+                initial_lang.pick(
+                    format!(
+                        "Failed to start BLE watcher (Bluetooth adapter may be missing): {}",
+                        e
+                    ),
+                    format!("启动 BLE 监听失败（可能无蓝牙适配器）: {}", e),
+                ),
             );
             None
         }
@@ -335,13 +356,23 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
             Event::UserEvent(user_event) => match user_event {
                 UserEvent::StateUpdated => {
                     let revision = service.ui_revision();
-                    if rendered_revision == Some(revision) { return; }
+                    if rendered_revision == Some(revision) {
+                        return;
+                    }
                     rendered_revision = Some(revision);
+                    let lang = service.lang();
+                    set_active_lang(lang);
+                    popup_window
+                        .set_title(lang.pick("AirPods Proximity Popup", "AirPods 靠近弹窗"));
                     let snap = service.snapshot();
-                    tray.refresh(&snap, autostart::is_autostart_enabled());
+                    tray.refresh(&snap, autostart::is_autostart_enabled(), lang);
                     apply_window_theme(&dashboard_window, &service.config().theme);
-                    if dashboard_window.is_visible() { dashboard.sync(&service, false); }
-                    if popup_window.is_visible() { popup.sync(&service, false); }
+                    if dashboard_window.is_visible() {
+                        dashboard.sync(&service, false);
+                    }
+                    if popup_window.is_visible() {
+                        popup.sync(&service, false);
+                    }
                 }
                 UserEvent::ShowPopup => {
                     position_popup_bottom_right(&popup_window, popup_width, popup_height);
@@ -360,17 +391,28 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
                     dashboard.notify("__onRefresh", ());
                 }
                 UserEvent::SwitchDone(page, result) => {
-                    let view = if page == Page::Popup { &popup } else { &dashboard };
+                    let view = if page == Page::Popup {
+                        &popup
+                    } else {
+                        &dashboard
+                    };
                     view.notify("__onSwitchResult", &result);
                 }
                 UserEvent::HttpTestResult { ok, detail } => {
-                    dashboard.notify("__onHttpTestResult", serde_json::json!({ "ok": ok, "detail": detail }));
+                    dashboard.notify(
+                        "__onHttpTestResult",
+                        serde_json::json!({ "ok": ok, "detail": detail }),
+                    );
                 }
                 UserEvent::RebindHotkeys => {
                     if let Some(mgr) = &hotkey_manager {
                         let c = service.config();
                         if let Err(error) = mgr.rebind(c.hotkey_toggle, c.hotkey_release) {
-                            let msg = format!("无法更新快捷键: {error}");
+                            let lang = service.lang();
+                            let msg = lang.pick(
+                                format!("Failed to update hotkeys: {error}"),
+                                format!("无法更新快捷键: {error}"),
+                            );
                             service.push_log("WARN", &msg);
                             dashboard.notify("__onToast", msg);
                         }
@@ -425,12 +467,21 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
                     MENU_ID_AUTOSTART => {
                         let mut cfg = service.config();
                         cfg.launch_at_startup = !autostart::is_autostart_enabled();
+                        let lang = service.lang();
                         let message = match save_settings(&service, cfg) {
-                            Ok(saved) if saved.launch_at_startup => "已开启开机自启".into(),
-                            Ok(_) => "已关闭开机自启".into(),
+                            Ok(saved) if saved.launch_at_startup => lang
+                                .pick("Launch at startup enabled", "已开启开机自启")
+                                .into(),
+                            Ok(_) => lang
+                                .pick("Launch at startup disabled", "已关闭开机自启")
+                                .into(),
                             Err(e) => {
-                                service.push_log("WARN", format!("修改开机自启失败: {e}"));
-                                format!("修改开机自启失败: {e}")
+                                let msg = lang.pick(
+                                    format!("Failed to update startup setting: {e}"),
+                                    format!("修改开机自启失败: {e}"),
+                                );
+                                service.push_log("WARN", &msg);
+                                msg
                             }
                         };
                         dashboard.notify("__onToast", message);
@@ -449,11 +500,15 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
                     match page.parse(&raw) {
                         Ok(Action::RequestState) => {
                             dashboard.ready = true;
-                            if dashboard_window.is_visible() {dashboard.sync(&service, true);}
+                            if dashboard_window.is_visible() {
+                                dashboard.sync(&service, true);
+                            }
                         }
                         Ok(Action::PopupReady) => {
                             popup.ready = true;
-                            if popup_window.is_visible() {popup.sync(&service, true);}
+                            if popup_window.is_visible() {
+                                popup.sync(&service, true);
+                            }
                         }
                         Ok(Action::HidePopup) => popup_window.set_visible(false),
                         Ok(Action::OpenBluetoothSettings) => {
@@ -462,11 +517,29 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
                             use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
                             // SAFETY: fixed OS settings URI and verb, no user-supplied parameters.
                             let result = unsafe {
-                                ShellExecuteW(None, w!("open"), w!("ms-settings:bluetooth"), None, None, SW_SHOWNORMAL)
+                                ShellExecuteW(
+                                    None,
+                                    w!("open"),
+                                    w!("ms-settings:bluetooth"),
+                                    None,
+                                    None,
+                                    SW_SHOWNORMAL,
+                                )
                             };
                             if result.0 as usize <= 32 {
-                                let view = if page == Page::Popup { &popup } else { &dashboard };
-                                view.notify("__onSwitchResult", serde_json::json!({"ok":false, "message":"请手动打开 Windows 蓝牙设置"}));
+                                let view = if page == Page::Popup {
+                                    &popup
+                                } else {
+                                    &dashboard
+                                };
+                                let msg = service.lang().pick(
+                                    "Please open Windows Bluetooth settings manually",
+                                    "请手动打开 Windows 蓝牙设置",
+                                );
+                                view.notify(
+                                    "__onSwitchResult",
+                                    serde_json::json!({"ok":false, "message":msg}),
+                                );
                             } else if page == Page::Popup {
                                 popup.notify("__dismissPopup", ());
                                 popup_window.set_visible(false);
@@ -485,35 +558,77 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
                             let svc = service.clone();
                             let p = proxy.clone();
                             rt.spawn_blocking(move || {
-                                let result = if matches!(action, Action::Connect) {svc.connect()} else {svc.release()};
+                                let result = if matches!(action, Action::Connect) {
+                                    svc.connect()
+                                } else {
+                                    svc.release()
+                                };
                                 let _ = p.send_event(UserEvent::SwitchDone(page, result));
                             });
                         }
-                        Ok(Action::SetMode{mode}) => {
+                        Ok(Action::SetMode { mode }) => {
                             if mode != ListeningMode::Unknown {
                                 spawn_mode_switch(&rt, &service, &proxy, mode);
                             } else {
-                                dashboard.notify("__onToast", "不支持此模式");
+                                dashboard.notify(
+                                    "__onToast",
+                                    service.lang().pick("Unsupported mode", "不支持此模式"),
+                                );
                             }
                         }
                         Ok(Action::RegenerateToken) => match service.regenerate_token() {
-                            Ok(_) => dashboard.notify("__onToast", "已生成新 API Token"),
-                            Err(e) => dashboard.notify("__onToast", format!("重置 Token 失败: {e}")),
+                            Ok(_) => dashboard.notify(
+                                "__onToast",
+                                service
+                                    .lang()
+                                    .pick("Generated new API token", "已生成新 API Token"),
+                            ),
+                            Err(e) => dashboard.notify(
+                                "__onToast",
+                                service.lang().pick(
+                                    format!("Failed to reset token: {e}"),
+                                    format!("重置 Token 失败: {e}"),
+                                ),
+                            ),
+                        },
+                        Ok(Action::TestHttpApi { host }) => {
+                            spawn_http_self_test(&rt, &service, &proxy, host)
                         }
-                        Ok(Action::TestHttpApi {host}) => spawn_http_self_test(&rt,&service,&proxy,host),
-                        Ok(Action::SaveConfig {config}) => {
+                        Ok(Action::SaveConfig { config }) => {
                             let mut current = service.config();
                             current.launch_at_startup = autostart::is_autostart_enabled();
-                            let result = match config.apply(&current).and_then(|cfg| save_settings(&service, cfg)) {
+                            let prev_lang = service.lang();
+                            let result = match config.apply(&current).and_then(|cfg| {
+                                set_active_lang(Lang::resolve(&cfg.language));
+                                save_settings(&service, cfg)
+                            }) {
                                 Ok(saved) => serde_json::json!({"ok":true, "config":saved}),
-                                Err(e) => serde_json::json!({"ok":false,"message":format!("保存失败，{e}")}),
+                                Err(e) => {
+                                    set_active_lang(prev_lang);
+                                    serde_json::json!({
+                                        "ok":false,
+                                        "message": service.lang().pick(
+                                            format!("Save failed: {e}"),
+                                            format!("保存失败，{e}"),
+                                        ),
+                                    })
+                                }
                             };
                             dashboard.notify("__onConfigResult", result);
                         }
                         Err(e) => {
                             tracing::warn!(?page, "Invalid WebView action: {e}");
                             if page == Page::Dashboard {
-                                dashboard.notify("__onConfigResult", serde_json::json!({"ok":false, "message":"请求无效，请检查设置"}));
+                                dashboard.notify(
+                                    "__onConfigResult",
+                                    serde_json::json!({
+                                        "ok":false,
+                                        "message": service.lang().pick(
+                                            "Invalid request, please check your settings",
+                                            "请求无效，请检查设置",
+                                        ),
+                                    }),
+                                );
                             }
                         }
                     }
@@ -533,7 +648,13 @@ fn save_settings(service: &AppService, cfg: AppConfig) -> Result<AppConfig> {
     let result = service.update_config(cfg);
     if changed && result.is_err() {
         if let Err(error) = autostart::set_autostart_enabled(old) {
-            service.push_log("WARN", format!("还原开机自启失败: {error}"));
+            service.push_log(
+                "WARN",
+                service.lang().pick(
+                    format!("Failed to restore startup setting: {error}"),
+                    format!("还原开机自启失败: {error}"),
+                ),
+            );
         }
     }
     result
@@ -547,12 +668,18 @@ fn spawn_mode_switch(
 ) {
     let svc = service.clone();
     let p = proxy.clone();
-    rt.spawn_blocking(move || match svc.set_listening_mode(mode) {
-        Ok(m) => {
-            let _ = p.send_event(UserEvent::Toast(format!("已切换为{}", m.display_zh())));
-        }
-        Err(e) => {
-            let _ = p.send_event(UserEvent::Toast(e.to_string()));
+    rt.spawn_blocking(move || {
+        let lang = svc.lang();
+        match svc.set_listening_mode(mode) {
+            Ok(m) => {
+                let _ = p.send_event(UserEvent::Toast(lang.pick(
+                    format!("Switched to {}", m.display_name(lang)),
+                    format!("已切换为{}", m.display_name(lang)),
+                )));
+            }
+            Err(e) => {
+                let _ = p.send_event(UserEvent::Toast(e.localized_message(lang)));
+            }
         }
     });
 }
@@ -568,9 +695,16 @@ fn restart_http_server(
         }
     }
     let cfg = service.config();
+    let lang = Lang::resolve(&cfg.language);
     if !cfg.http_enabled {
         service.set_http_running(false);
-        service.push_log("INFO", "局域网 HTTP 服务已按配置关闭");
+        service.push_log(
+            "INFO",
+            lang.pick(
+                "LAN HTTP server disabled by configuration",
+                "局域网 HTTP 服务已按配置关闭",
+            ),
+        );
         return;
     }
 
@@ -585,11 +719,18 @@ fn restart_http_server(
             }
             Err(e) => {
                 svc.set_http_running(false);
+                let lang = svc.lang();
                 svc.push_log(
                     "ERROR",
-                    format!(
-                        "启动局域网 HTTP 服务 ({}:{}) 失败: {}",
-                        cfg.http_bind_host, cfg.http_port, e
+                    lang.pick(
+                        format!(
+                            "Failed to start LAN HTTP server ({}:{}): {}",
+                            cfg.http_bind_host, cfg.http_port, e
+                        ),
+                        format!(
+                            "启动局域网 HTTP 服务 ({}:{}) 失败: {}",
+                            cfg.http_bind_host, cfg.http_port, e
+                        ),
                     ),
                 );
             }
@@ -604,11 +745,14 @@ fn spawn_http_self_test(
     target_host: Option<String>,
 ) {
     let cfg = service.config();
+    let lang = Lang::resolve(&cfg.language);
     let p = proxy.clone();
     if !cfg.http_enabled {
         let _ = p.send_event(UserEvent::HttpTestResult {
             ok: false,
-            detail: "局域网服务未启用".to_string(),
+            detail: lang
+                .pick("LAN server is disabled", "局域网服务未启用")
+                .to_string(),
         });
         return;
     }
@@ -649,16 +793,25 @@ fn spawn_http_self_test(
                 let status_line = text.lines().next().unwrap_or("").trim();
                 let is_ok = status_line.contains(" 200 ") || status_line.ends_with(" 200");
                 let detail = if is_ok {
-                    format!("200 OK · {} ms · {} 鉴权通过", elapsed_ms, ip)
+                    lang.pick(
+                        format!("200 OK · {} ms · {} authenticated", elapsed_ms, ip),
+                        format!("200 OK · {} ms · {} 鉴权通过", elapsed_ms, ip),
+                    )
                 } else {
-                    format!("响应异常：{} ({} ms)", status_line, elapsed_ms)
+                    lang.pick(
+                        format!("Unexpected response: {} ({} ms)", status_line, elapsed_ms),
+                        format!("响应异常：{} ({} ms)", status_line, elapsed_ms),
+                    )
                 };
                 let _ = p.send_event(UserEvent::HttpTestResult { ok: is_ok, detail });
             }
             Ok(_) => {
                 let _ = p.send_event(UserEvent::HttpTestResult {
                     ok: false,
-                    detail: format!("连接 {} 后未收到响应", addr),
+                    detail: lang.pick(
+                        format!("Connected to {} but received no response", addr),
+                        format!("连接 {} 后未收到响应", addr),
+                    ),
                 });
             }
             Err(e) if e.kind() == std::io::ErrorKind::TimedOut
@@ -666,13 +819,19 @@ fn spawn_http_self_test(
             {
                 let _ = p.send_event(UserEvent::HttpTestResult {
                     ok: false,
-                    detail: format!("访问 {} 超时（请检查端口或防火墙）", addr),
+                    detail: lang.pick(
+                        format!("Request to {} timed out (check port or firewall)", addr),
+                        format!("访问 {} 超时（请检查端口或防火墙）", addr),
+                    ),
                 });
             }
             Err(e) => {
                 let _ = p.send_event(UserEvent::HttpTestResult {
                     ok: false,
-                    detail: format!("无法连接 {}：{}", addr, e),
+                    detail: lang.pick(
+                        format!("Could not connect to {}: {}", addr, e),
+                        format!("无法连接 {}：{}", addr, e),
+                    ),
                 });
             }
         }
@@ -681,9 +840,11 @@ fn spawn_http_self_test(
 
 fn build_ui_payload(service: &AppService) -> serde_json::Value {
     let cfg = service.config();
+    let lang = Lang::resolve(&cfg.language);
     serde_json::json!({
         "snapshot": service.snapshot(),
         "config": cfg,
+        "resolved_language": lang.code(),
         "lan_ips": list_lan_ipv4_addresses(),
         "firewall_cmd": firewall_hint_command(cfg.http_port),
         "firewall_remove_cmd": "Remove-NetFirewallRule -DisplayName \"AirSwitch LAN API\"",

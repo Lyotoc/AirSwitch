@@ -100,7 +100,7 @@ fn main() -> anyhow::Result<()> {
         "2026-01-01T01:41:00Z".parse()?,
     )?);
     service.set_http_running(true);
-    let state = serde_json::json!({"snapshot":service.snapshot(),"config":service.config(),"lan_ips":["192.0.2.5"],"autostart_enabled":false,"config_path":"AirSwitch/config.json","firewall_cmd":"Test"});
+    let state = serde_json::json!({"snapshot":service.snapshot(),"config":service.config(),"resolved_language":service.lang().code(),"lan_ips":["192.0.2.5"],"autostart_enabled":false,"config_path":"AirSwitch/config.json","firewall_cmd":"Test"});
     for (name, page, (width, height)) in [
         ("popup", Page::Popup, POPUP_SIZE),
         ("dashboard", Page::Dashboard, DASHBOARD_SIZE),
@@ -115,13 +115,14 @@ fn main() -> anyhow::Result<()> {
             state.clone()
         };
         let html = page.html();
-        let proxy = events.create_proxy();
         let window = WindowBuilder::new()
             .with_visible(false)
             .with_decorations(false)
             .with_inner_size(LogicalSize::new(width, height))
             .build(&events)?;
+        let proxy = events.create_proxy();
         let view = WebViewBuilder::new()
+            .with_focused(false)
             .with_transparent(page == Page::Popup)
             .with_initialization_script(format!(
                 "window.scenario='{name}';window.recordFrames={frames};window.fixture={state};\n{}",

@@ -1,5 +1,7 @@
 use thiserror::Error;
 
+use crate::i18n::current_lang;
+
 pub const HOTKEY_ID_TOGGLE: i32 = 1001;
 pub const HOTKEY_ID_RELEASE: i32 = 1002;
 
@@ -15,13 +17,13 @@ pub struct HotkeySpec {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum HotkeyParseError {
-    #[error("快捷键不能为空")]
+    #[error("{}", current_lang().pick("Hotkey cannot be empty", "快捷键不能为空"))]
     Empty,
-    #[error("快捷键缺少主按键（如 A-Z、0-9、F1-F12）")]
+    #[error("{}", current_lang().pick("Hotkey is missing a primary key (e.g. A-Z, 0-9, F1-F12)", "快捷键缺少主按键（如 A-Z、0-9、F1-F12）"))]
     MissingKey,
-    #[error("全局快捷键必须至少包含一个修饰键（Ctrl/Alt/Shift/Win）")]
+    #[error("{}", current_lang().pick("Global hotkey must include at least one modifier (Ctrl/Alt/Shift/Win)", "全局快捷键必须至少包含一个修饰键（Ctrl/Alt/Shift/Win）"))]
     MissingModifier,
-    #[error("无法识别的按键: {0}")]
+    #[error("{}", current_lang().pick(format!("Unrecognized key: {}", .0), format!("无法识别的按键: {}", .0)))]
     UnknownToken(String),
 }
 
@@ -188,10 +190,16 @@ impl GlobalHotkeyManager {
                                 HOT_KEY_MODIFIERS(spec.win32_modifiers()),
                                 spec.vk,
                             ) {
-                                warnings.push(format!("注册切换快捷键 '{}' 失败: {}", t_str, e));
+                                warnings.push(current_lang().pick(
+                                    format!("Failed to register toggle hotkey '{}': {}", t_str, e),
+                                    format!("注册切换快捷键 '{}' 失败: {}", t_str, e),
+                                ));
                             }
                         }
-                        Err(e) => warnings.push(format!("切换快捷键 '{}' 无效: {}", t_str, e)),
+                        Err(e) => warnings.push(current_lang().pick(
+                            format!("Invalid toggle hotkey '{}': {}", t_str, e),
+                            format!("切换快捷键 '{}' 无效: {}", t_str, e),
+                        )),
                     }
 
                     match HotkeySpec::parse(r_str) {
@@ -202,11 +210,16 @@ impl GlobalHotkeyManager {
                                 HOT_KEY_MODIFIERS(spec.win32_modifiers()),
                                 spec.vk,
                             ) {
-                                warnings
-                                    .push(format!("注册极速释放快捷键 '{}' 失败: {}", r_str, e));
+                                warnings.push(current_lang().pick(
+                                    format!("Failed to register release hotkey '{}': {}", r_str, e),
+                                    format!("注册极速释放快捷键 '{}' 失败: {}", r_str, e),
+                                ));
                             }
                         }
-                        Err(e) => warnings.push(format!("极速释放快捷键 '{}' 无效: {}", r_str, e)),
+                        Err(e) => warnings.push(current_lang().pick(
+                            format!("Invalid release hotkey '{}': {}", r_str, e),
+                            format!("极速释放快捷键 '{}' 无效: {}", r_str, e),
+                        )),
                     }
                     warnings
                 };

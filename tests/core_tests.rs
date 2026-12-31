@@ -959,15 +959,17 @@ fn partial_preference_edits_reject_invalid_ranges_and_preserve_private_fields() 
         serde_json::json!({"http_bind_host":"127.0.0.1"}),
         serde_json::json!({"http_port":65536}),
         serde_json::json!({"theme":"invalid"}),
+        serde_json::json!({"language":"fr"}),
         serde_json::json!({}),
     ] {
         assert!(edit(bad).is_err());
     }
-    let edited = edit(serde_json::json!({"theme":"dark"})).unwrap();
+    let edited = edit(serde_json::json!({"theme":"dark","language":"en"})).unwrap();
     assert_eq!(
         edited,
         AppConfig {
             theme: "dark".into(),
+            language: "en".into(),
             ..base
         }
     );
@@ -1088,4 +1090,76 @@ fn interrupted_config_replacement_keeps_previous_file_and_live_state() {
     assert_eq!(cfg, svc.config());
     assert_eq!(cfg, AppConfig::load_or_create(svc.config_path()).unwrap());
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn i18n_normalizes_resolves_and_localizes_api_and_models() {
+    use airswitch::i18n::{normalize_language_pref, Lang};
+
+    assert_eq!(normalize_language_pref("en"), "en");
+    assert_eq!(normalize_language_pref("en-US"), "en");
+    assert_eq!(normalize_language_pref("zh"), "zh-CN");
+    assert_eq!(normalize_language_pref("zh_CN"), "zh-CN");
+    assert_eq!(normalize_language_pref("zh-Hans"), "zh-CN");
+    assert_eq!(normalize_language_pref("system"), "system");
+    assert_eq!(normalize_language_pref("unknown"), "system");
+
+    assert_eq!(Lang::resolve("en"), Lang::En);
+    assert_eq!(Lang::resolve("zh-CN"), Lang::ZhCn);
+    assert_eq!(
+        AirPodsModel::AirPods4Anc.display_name_for(Lang::En),
+        "AirPods 4 (ANC)"
+    );
+    assert_eq!(
+        AirPodsModel::AirPods4Anc.display_name_for(Lang::ZhCn),
+        "AirPods 4 (主动降噪版)"
+    );
+    assert_eq!(
+        ListeningMode::Anc.display_name(Lang::En),
+        "Noise Cancellation"
+    );
+    assert_eq!(ListeningMode::Anc.display_name(Lang::ZhCn), "主动降噪");
+
+    // Verify HTTP API error messages follow the service's configured language.
+    let (_dir, svc, _) = setup_test_service(0x1B20, true, true);
+    let mut cfg = svc.config();
+    cfg.language = "en".into();
+    svc.update_config(cfg).unwrap();
+    let app = build_router(svc.clone());
+    let (status, body) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/status")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(body["message"]
+        .as_str()
+        .unwrap()
+        .contains("Token verification failed"));
+    assert_eq!(svc.popup_state().language, "en");
+
+    let mut cfg_zh = svc.config();
+    cfg_zh.language = "zh-CN".into();
+    svc.update_config(cfg_zh).unwrap();
+    let (status, body) = read_json(
+        app.oneshot(
+            Request::builder()
+                .uri("/api/status")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(body["message"].as_str().unwrap().contains("Token 校验失败"));
+    assert_eq!(svc.popup_state().language, "zh-CN");
 }

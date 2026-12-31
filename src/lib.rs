@@ -5,6 +5,7 @@ pub mod bluetooth;
 pub mod config;
 pub mod hotkey;
 pub mod http_api;
+pub mod i18n;
 pub mod model;
 pub mod popup_debounce;
 pub mod service;

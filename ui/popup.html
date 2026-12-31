@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -60,7 +60,7 @@ h1 { margin: 0 28px; font-size: 21px; line-height: 27px; font-weight: 650; lette
 </head>
 <body>
 <section id="sheet" hidden role="dialog" aria-labelledby="deviceTitle" aria-describedby="statusSub">
-  <button id="closeBtn" class="round" aria-label="关闭靠近弹窗">
+  <button id="closeBtn" class="round" data-i18n-aria="popup_close_aria" aria-label="Close proximity popup">
     <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
   </button>
   <header>
@@ -68,18 +68,19 @@ h1 { margin: 0 28px; font-size: 21px; line-height: 27px; font-weight: 650; lette
     <div id="statusSub" role="status"></div>
   </header>
   <div id="devices" class="devices" aria-hidden="true"></div>
-  <div id="batteries" role="list" aria-label="电量"></div>
+  <div id="batteries" role="list" data-i18n-aria="popup_batteries_aria" aria-label="Battery levels"></div>
   <button id="ctaBtn" class="primary" type="button"></button>
   <div id="timerBar" aria-hidden="true"></div>
 </section>
 <script>
   const sheet = $('sheet'), devices = $('devices'), statusLine = $('statusSub');
-  const cells = ['左耳', '右耳', '充电盒'].map(label => {
+  const podKeys = ['pod_left', 'pod_right', 'pod_case'];
+  const cells = podKeys.map(key => {
     const el = document.createElement('div');
     el.className = 'cell';
     el.setAttribute('role', 'listitem');
     el.innerHTML = '<div class="value"><i class="gauge" aria-hidden="true"><span></span></i><span class="pct"></span></div>'
-      + '<div class="label">' + label + '<span class="detail"></span></div>';
+      + '<div class="label"><span class="pod-label"></span><span class="detail"></span></div>';
     $('batteries').append(el);
     return (part) => {
       const {tone, level, status, text} = battery(part);
@@ -87,6 +88,7 @@ h1 { margin: 0 28px; font-size: 21px; line-height: 27px; font-weight: 650; lette
       el.classList.toggle('charging', !!part.charging);
       el.style.setProperty('--level', (level ?? 0) + '%');
       el.querySelector('.pct').textContent = text;
+      el.querySelector('.pod-label').textContent = t(key);
       el.querySelector('.detail').textContent = status;
     };
   });
@@ -139,18 +141,21 @@ h1 { margin: 0 28px; font-size: 21px; line-height: 27px; font-weight: 650; lette
   }
   const renderButton = switchControl($('ctaBtn'), result => {
     if (sheet.hidden) return;
-    statusLine.textContent = result.ok ? (result.connected ? '已连接到此电脑' : '已断开，可在 iPhone 上连接') : '操作失败，请重试';
+    statusLine.textContent = result.ok
+      ? t(result.connected ? 'popup_connected' : 'popup_disconnected_hint')
+      : t('popup_action_failed');
     statusLine.title = result.message;
     timer.currentTime = 0;
     pauseIfNeeded();
   });
 
   window.__updatePopup = (state, show = false) => {
+    setLangUI(state.language || 'system', state.language);
     setThemeUI(state.theme);
     $('deviceTitle').textContent = $('deviceTitle').title = state.device_name;
-    statusLine.textContent = state.connected ? '已连接到此电脑'
-      : !state.paired ? '请先在 Windows 蓝牙设置中配对'
-      : state.case.lid_open ? '充电盒已打开' : '未连接';
+    statusLine.textContent = state.connected ? t('popup_connected')
+      : !state.paired ? t('popup_unpaired_hint')
+      : state.case.lid_open ? t('popup_lid_open') : t('popup_not_connected');
     statusLine.title = '';
     updateDevices(state);
     [state.left, state.right, state.case].forEach((part, i) => cells[i](part));

@@ -63,6 +63,7 @@ pub fn set_autostart_enabled(enable: bool) -> Result<()> {
 
     unsafe {
         let mut hkey = HKEY::default();
+        let lang = crate::i18n::current_lang();
         RegOpenKeyExW(
             HKEY_CURRENT_USER,
             PCWSTR(subkey.as_ptr()),
@@ -71,10 +72,16 @@ pub fn set_autostart_enabled(enable: bool) -> Result<()> {
             &mut hkey,
         )
         .ok()
-        .context("打开 HKCU\\...\\Run 注册表项失败")?;
+        .context(lang.pick(
+            "Failed to open HKCU\\...\\Run registry key",
+            "打开 HKCU\\...\\Run 注册表项失败",
+        ))?;
 
         let result = if enable {
-            let exe = std::env::current_exe().context("无法获取当前程序路径")?;
+            let exe = std::env::current_exe().context(lang.pick(
+                "Failed to determine current executable path",
+                "无法获取当前程序路径",
+            ))?;
             let cmd = format!("\"{}\" --minimized", exe.display());
             let wide: Vec<u16> = cmd.encode_utf16().chain(Some(0)).collect();
             let byte_slice = std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2);
@@ -86,7 +93,10 @@ pub fn set_autostart_enabled(enable: bool) -> Result<()> {
                 Some(byte_slice),
             )
             .ok()
-            .context("写入开机自启注册表项失败")
+            .context(lang.pick(
+                "Failed to write startup registry value",
+                "写入开机自启注册表项失败",
+            ))
         } else {
             // Ignore ERROR_FILE_NOT_FOUND when deleting an already-absent entry
             let _ = RegDeleteValueW(hkey, PCWSTR(value_name.as_ptr()));

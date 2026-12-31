@@ -11,6 +11,7 @@ use tokio::sync::broadcast;
 use crate::aap::transport::{AapTransport, AapTransportError};
 use crate::bluetooth::controller::{BluetoothController, SwitchResult};
 use crate::config::AppConfig;
+use crate::i18n::Lang;
 use crate::model::{
     parse_bt_address, AapStatus, AirPodsModel, BleProximityReading, CaseBattery,
     DeviceStatusSnapshot, ListeningMode, LogEntry, PairedDeviceInfo, PodBattery,
@@ -31,6 +32,7 @@ pub struct PopupState {
     pub right: PodBattery,
     pub case: CaseBattery,
     pub theme: String,
+    pub language: String,
     pub popup_auto_hide_secs: u64,
 }
 
@@ -128,6 +130,10 @@ impl AppService {
         self.config.read().unwrap().clone()
     }
 
+    pub fn lang(&self) -> Lang {
+        Lang::resolve(&self.config.read().unwrap().language)
+    }
+
     pub fn config_path(&self) -> &PathBuf {
         &self.config_path
     }
@@ -187,19 +193,25 @@ impl AppService {
     pub fn update_config(&self, mut new_cfg: AppConfig) -> Result<AppConfig> {
         new_cfg.sanitize();
         let old_cfg = self.config();
+        let lang = Lang::resolve(&new_cfg.language);
         let hotkeys_changed = old_cfg.hotkey_toggle != new_cfg.hotkey_toggle
             || old_cfg.hotkey_release != new_cfg.hotkey_release;
         if hotkeys_changed {
             use crate::hotkey::HotkeySpec;
             let toggle = HotkeySpec::parse(&new_cfg.hotkey_toggle)?;
             let release = HotkeySpec::parse(&new_cfg.hotkey_release)?;
-            anyhow::ensure!(toggle != release, "两个快捷键不能相同");
+            anyhow::ensure!(
+                toggle != release,
+                "{}",
+                lang.pick("The two hotkeys cannot be the same", "两个快捷键不能相同")
+            );
         }
         new_cfg.save(&self.config_path)?;
 
         let http_restart_needed = old_cfg.http_enabled != new_cfg.http_enabled
             || old_cfg.http_port != new_cfg.http_port
             || old_cfg.http_bind_host != new_cfg.http_bind_host;
+        let lang_changed = Lang::resolve(&old_cfg.language) != lang;
         *self.config.write().unwrap() = new_cfg.clone();
         // If user changed BLE model filter, clear stale reading from a non-matching nearby device
         if old_cfg.ble_model_filter != new_cfg.ble_model_filter {
@@ -210,13 +222,14 @@ impl AppService {
                 }
             }
         }
-        if old_cfg.target_device_address != new_cfg.target_device_address
+        if lang_changed
+            || old_cfg.target_device_address != new_cfg.target_device_address
             || old_cfg.target_device_name_filter != new_cfg.target_device_name_filter
             || old_cfg.ble_model_filter != new_cfg.ble_model_filter
         {
             let _ = self.refresh_bluetooth_state_inner();
         }
-        self.push_log("INFO", "配置已保存");
+        self.push_log("INFO", lang.pick("Configuration saved", "配置已保存"));
 
         let _ = self.events.send(AppEvent::ConfigChanged {
             http_restart_needed,
@@ -227,9 +240,13 @@ impl AppService {
 
     pub fn regenerate_token(&self) -> Result<String> {
         let mut cfg = self.config();
+        let lang = Lang::resolve(&cfg.language);
         let token = cfg.regenerate_token();
         self.update_config(cfg)?;
-        self.push_log("INFO", "已重置局域网 API Token");
+        self.push_log(
+            "INFO",
+            lang.pick("Regenerated LAN API token", "已重置局域网 API Token"),
+        );
         Ok(token)
     }
 
@@ -242,10 +259,17 @@ impl AppService {
 
     fn refresh_bluetooth_state_inner(&self) -> bool {
         let cfg = self.config();
+        let lang = Lang::resolve(&cfg.language);
         let devices = match self.bt.list_paired_devices() {
             Ok(d) => d,
             Err(e) => {
-                self.push_log("WARN", format!("枚举蓝牙设备失败: {}", e));
+                self.push_log(
+                    "WARN",
+                    lang.pick(
+                        format!("Failed to enumerate Bluetooth devices: {}", e),
+                        format!("枚举蓝牙设备失败: {}", e),
+                    ),
+                );
                 return false;
             }
         };
@@ -361,9 +385,13 @@ impl AppService {
             self.probe_detected_model(model);
         }
         if let PopupDecision::Show { reason } = decision {
+            let lang = self.lang();
             self.push_log(
                 "INFO",
-                format!("检测到靠近开盖事件 ({:?})，触发仿 Apple 弹窗", reason),
+                lang.pick(
+                    format!("Proximity lid-open detected ({:?}); showing popup", reason),
+                    format!("检测到靠近开盖事件 ({:?})，触发仿 Apple 弹窗", reason),
+                ),
             );
             let _ = self.events.send(AppEvent::ShowPopup { reason });
         } else if changed {
@@ -392,7 +420,14 @@ impl AppService {
     }
 
     pub fn trigger_preview_popup(&self) {
-        self.push_log("INFO", "手动触发靠近弹窗预览");
+        let lang = self.lang();
+        self.push_log(
+            "INFO",
+            lang.pick(
+                "Manually triggered proximity popup preview",
+                "手动触发靠近弹窗预览",
+            ),
+        );
         let _ = self.events.send(AppEvent::ShowPopup {
             reason: PopupTriggerReason::ManualPreview,
         });
@@ -420,6 +455,7 @@ impl AppService {
             method: method.into(),
             message,
         };
+        let lang = self.lang();
         let Ok(_guard) = self.bt_op_lock.try_lock() else {
             let connected = self
                 .state
@@ -431,7 +467,11 @@ impl AppService {
             return failure(
                 connected,
                 "busy",
-                "正在处理上一次蓝牙切换，请稍候".into(),
+                lang.pick(
+                    "Previous Bluetooth switch is still running, please wait",
+                    "正在处理上一次蓝牙切换，请稍候",
+                )
+                .into(),
                 0,
             );
         };
@@ -439,7 +479,10 @@ impl AppService {
         self.refresh_bluetooth_state();
         let target = self.state.read().unwrap().selected_device.clone();
         let Some(dev) = target else {
-            let msg = "未找到已配对的 AirPods，请先在 Windows 蓝牙设置中配对或在设置页指定目标设备";
+            let msg = lang.pick(
+                "No paired AirPods found. Pair them in Windows Bluetooth settings or pick a target device in Preferences.",
+                "未找到已配对的 AirPods，请先在 Windows 蓝牙设置中配对或在设置页指定目标设备",
+            );
             self.push_log("WARN", msg);
             return failure(false, "none", msg.into(), 0);
         };
@@ -452,11 +495,21 @@ impl AppService {
             self.bt.release(dev.address, &dev.name)
         };
         let result = result.unwrap_or_else(|error| {
-            let action = if connect { "连接" } else { "释放" };
             failure(
                 dev.connected,
                 "error",
-                format!("{action} {} 失败: {error}", dev.name),
+                lang.pick(
+                    format!(
+                        "Failed to {} {}: {error}",
+                        if connect { "connect" } else { "release" },
+                        dev.name
+                    ),
+                    format!(
+                        "{} {} 失败: {error}",
+                        if connect { "连接" } else { "释放" },
+                        dev.name
+                    ),
+                ),
                 start.elapsed().as_millis() as u64,
             )
         });
@@ -485,6 +538,7 @@ impl AppService {
             )
         };
 
+        let lang = self.lang();
         match self.aap.set_listening_mode(addr, connected, model, mode) {
             Ok(applied) => {
                 {
@@ -493,12 +547,24 @@ impl AppService {
                 }
                 self.push_log(
                     "INFO",
-                    format!("已切换降噪模式为: {}", applied.display_zh()),
+                    lang.pick(
+                        format!("Switched listening mode to: {}", applied.display_name(lang)),
+                        format!("已切换降噪模式为: {}", applied.display_name(lang)),
+                    ),
                 );
                 Ok(applied)
             }
             Err(err) => {
-                self.push_log("WARN", format!("切换降噪模式失败: {}", err));
+                self.push_log(
+                    "WARN",
+                    lang.pick(
+                        format!(
+                            "Failed to switch listening mode: {}",
+                            err.localized_message(lang)
+                        ),
+                        format!("切换降噪模式失败: {}", err.localized_message(lang)),
+                    ),
+                );
                 Err(err)
             }
         }
@@ -506,13 +572,14 @@ impl AppService {
 
     pub fn popup_state(&self) -> PopupState {
         let cfg = self.config.read().unwrap();
+        let lang = Lang::resolve(&cfg.language);
         let state = self.state.read().unwrap();
         let device = state.selected_device.as_ref();
         let ble = state.latest_ble.as_ref();
         PopupState {
             device_name: device
                 .map(|d| d.name.clone())
-                .or_else(|| ble.map(|b| b.model.display_name()))
+                .or_else(|| ble.map(|b| b.model.display_name_for(lang)))
                 .unwrap_or_else(|| "AirPods".into()),
             paired: device.is_some(),
             connected: device.is_some_and(|d| d.connected),
@@ -520,11 +587,13 @@ impl AppService {
             right: ble.map(|b| b.right.clone()).unwrap_or_default(),
             case: ble.map(|b| b.case.clone()).unwrap_or_default(),
             theme: cfg.theme.clone(),
+            language: lang.code().to_string(),
             popup_auto_hide_secs: cfg.popup_auto_hide_secs,
         }
     }
 
     pub fn snapshot(&self) -> DeviceStatusSnapshot {
+        let lang = self.lang();
         let st = self.state.read().unwrap();
         let (device_name, target_address, connected, hw_model) = match &st.selected_device {
             Some(d) => (
@@ -533,13 +602,22 @@ impl AppService {
                 d.connected,
                 d.hardware_model,
             ),
-            None => ("AirPods (未配对/未选择)".to_string(), None, false, None),
+            None => (
+                lang.pick("AirPods (Not Paired)", "AirPods (未配对/未选择)")
+                    .to_string(),
+                None,
+                false,
+                None,
+            ),
         };
 
         let resolved_model = hw_model.or_else(|| st.latest_ble.as_ref().map(|b| b.model));
         let model_display_name = resolved_model
-            .map(|m| m.display_name())
-            .unwrap_or_else(|| "等待 BLE 广播识别型号".to_string());
+            .map(|m| m.display_name_for(lang))
+            .unwrap_or_else(|| {
+                lang.pick("Waiting for BLE model detection", "等待 BLE 广播识别型号")
+                    .to_string()
+            });
         let capabilities = resolved_model.map(|m| m.capabilities());
 
         let (left, right, case, rssi, last_ble_seen) = match &st.latest_ble {

@@ -96,10 +96,14 @@ fn check_auth(
     if verify_token(&expected, headers, query) {
         Ok(())
     } else {
+        let lang = svc.lang();
         Err(json_error(
             StatusCode::UNAUTHORIZED,
             "UNAUTHORIZED",
-            "Token 校验失败：请提供有效的 Authorization: Bearer <token> 请求头或 ?token=<token> 查询参数",
+            lang.pick(
+                "Token verification failed: provide a valid Authorization: Bearer <token> header or ?token=<token> query parameter",
+                "Token 校验失败：请提供有效的 Authorization: Bearer <token> 请求头或 ?token=<token> 查询参数",
+            ),
         ))
     }
 }
@@ -155,6 +159,7 @@ async fn handle_release(
     }
 
     let svc_clone = svc.clone();
+    let lang = svc.lang();
     let result = tokio::task::spawn_blocking(move || svc_clone.release())
         .await
         .unwrap_or_else(|e| crate::bluetooth::controller::SwitchResult {
@@ -163,7 +168,10 @@ async fn handle_release(
             audio_switched: false,
             elapsed_ms: 0,
             method: "panic".to_string(),
-            message: format!("内部执行异常: {}", e),
+            message: lang.pick(
+                format!("Internal execution error: {}", e),
+                format!("内部执行异常: {}", e),
+            ),
         });
 
     let status = if result.ok {
@@ -196,6 +204,7 @@ async fn handle_connect(
     }
 
     let svc_clone = svc.clone();
+    let lang = svc.lang();
     let result = tokio::task::spawn_blocking(move || svc_clone.connect())
         .await
         .unwrap_or_else(|e| crate::bluetooth::controller::SwitchResult {
@@ -204,7 +213,10 @@ async fn handle_connect(
             audio_switched: false,
             elapsed_ms: 0,
             method: "panic".to_string(),
-            message: format!("内部执行异常: {}", e),
+            message: lang.pick(
+                format!("Internal execution error: {}", e),
+                format!("内部执行异常: {}", e),
+            ),
         });
 
     let status = if result.ok {
@@ -238,13 +250,20 @@ async fn handle_mode(
         return resp;
     }
 
+    let lang = svc.lang();
     let Some(mode) = ListeningMode::from_api_str(&payload.mode) else {
         return json_error(
             StatusCode::BAD_REQUEST,
             "INVALID_MODE",
-            format!(
-                "不支持的模式 '{}'，合法值为: off | anc | transparency | adaptive",
-                payload.mode
+            lang.pick(
+                format!(
+                    "Unsupported mode '{}'. Valid values: off | anc | transparency | adaptive",
+                    payload.mode
+                ),
+                format!(
+                    "不支持的模式 '{}'，合法值为: off | anc | transparency | adaptive",
+                    payload.mode
+                ),
             ),
         );
     };
@@ -259,7 +278,10 @@ async fn handle_mode(
                 "ok": true,
                 "mode": applied.as_api_str(),
                 "listening_mode": applied,
-                "message": format!("已切换为{}", applied.display_zh()),
+                "message": lang.pick(
+                    format!("Switched to {}", applied.display_name(lang)),
+                    format!("已切换为{}", applied.display_name(lang)),
+                ),
             })),
         )
             .into_response(),
@@ -279,7 +301,7 @@ async fn handle_mode(
                 Json(ErrorBody {
                     ok: false,
                     code: err.error_code().to_string(),
-                    message: err.to_string(),
+                    message: err.localized_message(lang),
                     supported_by_model,
                     can_control_on_host,
                 }),
@@ -289,7 +311,10 @@ async fn handle_mode(
         Err(e) => json_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "INTERNAL_ERROR",
-            format!("执行模式切换失败: {}", e),
+            lang.pick(
+                format!("Failed to switch mode: {}", e),
+                format!("执行模式切换失败: {}", e),
+            ),
         ),
     }
 }
@@ -335,7 +360,14 @@ pub async fn start_http_server(
     let (tx, rx) = oneshot::channel::<()>();
     let router = build_router(service.clone());
     service.set_http_running(true);
-    service.push_log("INFO", format!("局域网 HTTP 服务已监听 {}", bound_addr));
+    let lang = service.lang();
+    service.push_log(
+        "INFO",
+        lang.pick(
+            format!("LAN HTTP server listening on {}", bound_addr),
+            format!("局域网 HTTP 服务已监听 {}", bound_addr),
+        ),
+    );
 
     let svc_for_shutdown = service.clone();
     tokio::spawn(async move {
@@ -343,7 +375,14 @@ pub async fn start_http_server(
             let _ = rx.await;
         });
         if let Err(e) = server.await {
-            svc_for_shutdown.push_log("ERROR", format!("HTTP 服务异常退出: {}", e));
+            let lang = svc_for_shutdown.lang();
+            svc_for_shutdown.push_log(
+                "ERROR",
+                lang.pick(
+                    format!("HTTP server exited unexpectedly: {}", e),
+                    format!("HTTP 服务异常退出: {}", e),
+                ),
+            );
         }
         svc_for_shutdown.set_http_running(false);
     });

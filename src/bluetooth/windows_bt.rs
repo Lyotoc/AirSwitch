@@ -374,7 +374,12 @@ mod win_bt {
                 audio_switched: false,
                 elapsed_ms: start.elapsed().as_millis() as u64,
                 method: "none".to_string(),
-                message: "未检测到本机蓝牙适配器".to_string(),
+                message: crate::i18n::current_lang()
+                    .pick(
+                        "No local Bluetooth adapter detected",
+                        "未检测到本机蓝牙适配器",
+                    )
+                    .to_string(),
             });
         }
 
@@ -473,16 +478,29 @@ mod win_bt {
             "no_active_link_or_denied"
         };
 
+        let lang = crate::i18n::current_lang();
         let ok = !final_connected || ks_disconnected > 0 || ioctl_ok || service_disabled > 0;
         let message = if !final_connected {
-            format!(
-                "已释放 {}（{}ms，保留蓝牙配对，iPhone 现在可秒连）",
-                device_name, elapsed_ms
+            lang.pick(
+                format!(
+                    "Released {} ({} ms, pairing preserved — ready for iPhone)",
+                    device_name, elapsed_ms
+                ),
+                format!(
+                    "已释放 {}（{}ms，保留蓝牙配对，iPhone 现在可秒连）",
+                    device_name, elapsed_ms
+                ),
             )
         } else {
-            format!(
-                "已向 {} 发送断开请求（{}），但 Windows 报告连接尚未完全释放",
-                device_name, method
+            lang.pick(
+                format!(
+                    "Sent disconnect to {} ({}), but Windows still reports it connected",
+                    device_name, method
+                ),
+                format!(
+                    "已向 {} 发送断开请求（{}），但 Windows 报告连接尚未完全释放",
+                    device_name, method
+                ),
             )
         };
 
@@ -510,7 +528,12 @@ mod win_bt {
                 audio_switched: false,
                 elapsed_ms: start.elapsed().as_millis() as u64,
                 method: "none".to_string(),
-                message: "未检测到本机蓝牙适配器".to_string(),
+                message: crate::i18n::current_lang()
+                    .pick(
+                        "No local Bluetooth adapter detected",
+                        "未检测到本机蓝牙适配器",
+                    )
+                    .to_string(),
             });
         }
 
@@ -530,12 +553,21 @@ mod win_bt {
             };
             let elapsed_ms = start.elapsed().as_millis() as u64;
             let message = if audio_switched {
-                format!(
-                    "{} 已连接，已设为 Windows 默认音频输出（{}ms）",
-                    device_name, elapsed_ms
+                crate::i18n::current_lang().pick(
+                    format!(
+                        "{} is connected and set as default Windows audio output ({} ms)",
+                        device_name, elapsed_ms
+                    ),
+                    format!(
+                        "{} 已连接，已设为 Windows 默认音频输出（{}ms）",
+                        device_name, elapsed_ms
+                    ),
                 )
             } else {
-                format!("{} 已连接到此电脑", device_name)
+                crate::i18n::current_lang().pick(
+                    format!("{} is connected to this PC", device_name),
+                    format!("{} 已连接到此电脑", device_name),
+                )
             };
             return Ok(SwitchResult {
                 ok: true,
@@ -686,28 +718,56 @@ mod win_bt {
             "no_ks_endpoint_found"
         };
 
+        let lang = crate::i18n::current_lang();
         let ok = connected && (active_audio || audio_switched);
         let message = if ok && audio_switched {
-            format!(
-                "已连接 {} 并设为 Windows 默认音频输出（{}ms）",
-                device_name, elapsed_ms
+            lang.pick(
+                format!(
+                    "Connected {} and set as default Windows audio output ({} ms)",
+                    device_name, elapsed_ms
+                ),
+                format!(
+                    "已连接 {} 并设为 Windows 默认音频输出（{}ms）",
+                    device_name, elapsed_ms
+                ),
             )
         } else if ok {
-            format!("已连接 {}（{}ms）", device_name, elapsed_ms)
+            lang.pick(
+                format!("Connected {} ({} ms)", device_name, elapsed_ms),
+                format!("已连接 {}（{}ms）", device_name, elapsed_ms),
+            )
         } else if connected && !active_audio {
-            format!(
-                "已建立 {} 的蓝牙链路，但音频通道未保持上线（可能被 iPhone 抢回或正在合盖），请稍后重试",
-                device_name
+            lang.pick(
+                format!(
+                    "Bluetooth link established for {}, but audio did not stay active (iPhone may have reclaimed it or the case may be closed). Please retry.",
+                    device_name
+                ),
+                format!(
+                    "已建立 {} 的蓝牙链路，但音频通道未保持上线（可能被 iPhone 抢回或正在合盖），请稍后重试",
+                    device_name
+                ),
             )
         } else if ks_reconnected == 0 && enabled_count == 0 {
-            format!(
-                "未找到 {} 的可用音频端点，请先在 Windows 蓝牙设置中确认配对与音频服务正常",
-                device_name
+            lang.pick(
+                format!(
+                    "No usable audio endpoint found for {}. Check pairing and audio services in Windows Bluetooth settings.",
+                    device_name
+                ),
+                format!(
+                    "未找到 {} 的可用音频端点，请先在 Windows 蓝牙设置中确认配对与音频服务正常",
+                    device_name
+                ),
             )
         } else {
-            format!(
-                "已向 {} 发送连接请求（{}），但未能稳定上线；请确认耳机已开盖/佩戴且未被 iPhone 锁定",
-                device_name, method
+            lang.pick(
+                format!(
+                    "Sent connect request to {} ({}), but it did not come online. Make sure the lid is open or pods are worn and not locked by iPhone.",
+                    device_name, method
+                ),
+                format!(
+                    "已向 {} 发送连接请求（{}），但未能稳定上线；请确认耳机已开盖/佩戴且未被 iPhone 锁定",
+                    device_name, method
+                ),
             )
         };
 
@@ -753,7 +813,12 @@ impl BluetoothController for WindowsBluetoothController {
                 audio_switched: false,
                 elapsed_ms: 0,
                 method: "unsupported_os".to_string(),
-                message: "仅支持在 Windows 上执行蓝牙切换".to_string(),
+                message: crate::i18n::current_lang()
+                    .pick(
+                        "Bluetooth switching is only supported on Windows",
+                        "仅支持在 Windows 上执行蓝牙切换",
+                    )
+                    .to_string(),
             })
         }
     }
@@ -774,7 +839,12 @@ impl BluetoothController for WindowsBluetoothController {
                 audio_switched: false,
                 elapsed_ms: start.elapsed().as_millis() as u64,
                 method: "unsupported_os".to_string(),
-                message: "仅支持在 Windows 上执行蓝牙释放".to_string(),
+                message: crate::i18n::current_lang()
+                    .pick(
+                        "Bluetooth release is only supported on Windows",
+                        "仅支持在 Windows 上执行蓝牙释放",
+                    )
+                    .to_string(),
             })
         }
     }

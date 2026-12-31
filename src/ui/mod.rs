@@ -47,7 +47,14 @@ impl Page {
             (Action::Connect | Action::Release | Action::OpenBluetoothSettings, _)
             | (Action::PopupReady | Action::HidePopup, Self::Popup) => (),
             (Action::PopupReady | Action::HidePopup, _) | (_, Self::Popup) => {
-                anyhow::bail!("消息与窗口不匹配")
+                anyhow::bail!(
+                    "{}",
+                    crate::i18n::tr(
+                        crate::i18n::current_lang(),
+                        "Action does not match window",
+                        "消息与窗口不匹配"
+                    )
+                )
             }
             _ => (),
         }
@@ -81,10 +88,16 @@ pub struct Preferences(serde_json::Map<String, serde_json::Value>);
 impl Preferences {
     pub fn apply(self, base: &AppConfig) -> anyhow::Result<AppConfig> {
         let mut merged = serde_json::to_value(base)?;
-        anyhow::ensure!(!self.0.is_empty(), "没有要保存的设置");
+        let lang = crate::i18n::current_lang();
+        anyhow::ensure!(
+            !self.0.is_empty(),
+            "{}",
+            crate::i18n::tr(lang, "No settings to save", "没有要保存的设置")
+        );
         for (key, value) in self.0 {
             let valid = match key.as_str() {
                 "theme" => matches!(value.as_str(), Some("light" | "dark" | "system")),
+                "language" => matches!(value.as_str(), Some("system" | "en" | "zh-CN")),
                 "popup_auto_hide_secs" => matches!(value.as_u64(), Some(2..=60)),
                 "popup_cooldown_secs" => matches!(value.as_u64(), Some(1..=300)),
                 "popup_min_rssi" => matches!(value.as_i64(), Some(-100..=-30)),
@@ -100,7 +113,14 @@ impl Preferences {
                 | "popup_enabled" => true,
                 _ => false,
             };
-            anyhow::ensure!(valid, "无效的设置项 {key}");
+            anyhow::ensure!(
+                valid,
+                "{}",
+                lang.pick(
+                    format!("Invalid setting {key}"),
+                    format!("无效的设置项 {key}"),
+                )
+            );
             merged[key] = value;
         }
         Ok(serde_json::from_value(merged)?)

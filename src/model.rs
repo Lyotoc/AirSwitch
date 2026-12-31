@@ -66,19 +66,32 @@ impl AirPodsModel {
     }
 
     pub fn display_name(self) -> String {
+        self.display_name_for(crate::i18n::current_lang())
+    }
+
+    pub fn display_name_for(self, lang: crate::i18n::Lang) -> String {
         match self {
-            Self::AirPods1 => "AirPods (第 1 代)".to_string(),
-            Self::AirPods2 => "AirPods (第 2 代)".to_string(),
+            Self::AirPods1 => lang
+                .pick("AirPods (1st gen)", "AirPods (第 1 代)")
+                .to_string(),
+            Self::AirPods2 => lang
+                .pick("AirPods (2nd gen)", "AirPods (第 2 代)")
+                .to_string(),
             Self::AirPods3 => "AirPods 3".to_string(),
             Self::AirPods4 => "AirPods 4".to_string(),
-            Self::AirPods4Anc => "AirPods 4 (主动降噪版)".to_string(),
+            Self::AirPods4Anc => lang
+                .pick("AirPods 4 (ANC)", "AirPods 4 (主动降噪版)")
+                .to_string(),
             Self::AirPodsPro => "AirPods Pro".to_string(),
             Self::AirPodsPro2Lightning => "AirPods Pro 2 (Lightning)".to_string(),
             Self::AirPodsPro2UsbC => "AirPods Pro 2 (USB-C)".to_string(),
             Self::AirPodsPro3 => "AirPods Pro 3".to_string(),
             Self::AirPodsMax => "AirPods Max".to_string(),
             Self::AirPodsMaxUsbC => "AirPods Max (USB-C)".to_string(),
-            Self::Unknown(id) => format!("AirPods (未知型号 0x{:04X})", id),
+            Self::Unknown(id) => lang.pick(
+                format!("AirPods (Unknown 0x{:04X})", id),
+                format!("AirPods (未知型号 0x{:04X})", id),
+            ),
         }
     }
 
@@ -181,12 +194,16 @@ impl ListeningMode {
     }
 
     pub fn display_zh(self) -> &'static str {
+        self.display_name(crate::i18n::Lang::ZhCn)
+    }
+
+    pub fn display_name(self, lang: crate::i18n::Lang) -> &'static str {
         match self {
-            Self::Off => "关闭",
-            Self::Anc => "主动降噪",
-            Self::Transparency => "通透模式",
-            Self::Adaptive => "自适应音频",
-            Self::Unknown => "未知",
+            Self::Off => lang.pick("Off", "关闭"),
+            Self::Anc => lang.pick("Noise Cancellation", "主动降噪"),
+            Self::Transparency => lang.pick("Transparency", "通透模式"),
+            Self::Adaptive => lang.pick("Adaptive Audio", "自适应音频"),
+            Self::Unknown => lang.pick("Unknown", "未知"),
         }
     }
 }
@@ -258,11 +275,17 @@ pub struct AapStatus {
 
 impl Default for AapStatus {
     fn default() -> Self {
+        let lang = crate::i18n::current_lang();
         Self {
             state: AapChannelState::Disconnected,
             supported_by_model: false,
             can_control_on_host: false,
-            reason: "尚未检测到支持降噪控制的 AirPods 型号".to_string(),
+            reason: lang
+                .pick(
+                    "No ANC-capable AirPods model detected yet",
+                    "尚未检测到支持降噪控制的 AirPods 型号",
+                )
+                .to_string(),
             psm: 0x1001,
         }
     }

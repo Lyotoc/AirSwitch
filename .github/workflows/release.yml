@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    name: Build Windows x86_64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verify tag matches Cargo.toml version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $expected = $tag.TrimStart('v').Split('+')[0]
+          $pkg = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
+            Where-Object { $_.name -eq 'airswitch' }
+          if (-not $pkg) { throw 'Could not locate airswitch package in Cargo.toml' }
+          if ($pkg.version -ne $expected) {
+            throw "Tag $tag ($expected) does not match Cargo.toml version ($($pkg.version))"
+          }
+          Write-Output "Version check passed: $tag == $($pkg.version)"
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked --all
+
+      - name: Build and verify release package
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
+
+      - name: Generate SHA256 checksum
+        run: |
+          $zip = (Resolve-Path -LiteralPath 'target/verified/AirSwitch-Windows-x86_64.zip').Path
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $line = "$hash  AirSwitch-Windows-x86_64.zip"
+          [System.IO.File]::WriteAllText("$zip.sha256", "$line`n")
+          Write-Output $line
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AirSwitch-Windows-x86_64
+          path: |
+            target/verified/AirSwitch-Windows-x86_64.zip
+            target/verified/AirSwitch-Windows-x86_64.zip.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            target/verified/AirSwitch-Windows-x86_64.zip
+            target/verified/AirSwitch-Windows-x86_64.zip.sha256
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

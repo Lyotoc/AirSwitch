@@ -94,7 +94,10 @@ impl BluetoothController for MockBluetoothController {
             audio_switched: set_default_audio,
             elapsed_ms: 35,
             method: "mock_connect".to_string(),
-            message: format!("已连接 {} 并设为默认输出", device_name),
+            message: crate::i18n::current_lang().pick(
+                format!("Connected {} and set as default output", device_name),
+                format!("已连接 {} 并设为默认输出", device_name),
+            ),
         })
     }
 
@@ -120,7 +123,10 @@ impl BluetoothController for MockBluetoothController {
             audio_switched: false,
             elapsed_ms: 18,
             method: "mock_release".to_string(),
-            message: format!("已极速释放 {}（保留蓝牙配对）", device_name),
+            message: crate::i18n::current_lang().pick(
+                format!("Released {} (pairing preserved)", device_name),
+                format!("已极速释放 {}（保留蓝牙配对）", device_name),
+            ),
         })
     }
 

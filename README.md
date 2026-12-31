@@ -1,50 +1,59 @@
 # AirSwitch
 
-AirSwitch 是一款运行在 Windows 上的 AirPods 切换工具，连接电脑与 iPhone 之间的使用场景。它可以连接或释放电脑侧蓝牙链路，保留蓝牙配对信息，并通过局域网接口配合 iPhone 快捷指令完成切回手机。
+**English** | [简体中文](./README.zh-CN.md)
 
-当前版本重点适配 AirPods 3、AirPods 4 和 AirPods 4 主动降噪版。
+AirSwitch is a lightweight Windows companion and switcher for AirPods used across a PC and an iPhone. It connects or releases the Bluetooth link on the PC side while preserving pairing, and exposes a LAN HTTP API for iPhone Shortcuts to hand audio back to your phone.
 
-## 视觉与交互
+The current release focuses on AirPods 3, AirPods 4, and AirPods 4 (ANC).
+
+## Interface & Interaction
 
 <table>
   <tr>
     <td align="center" width="52%">
-      <img src="./docs/preview-dashboard.png" alt="AirSwitch 主面板" width="340" /><br/>
-      <sub>设备状态、电量和噪声控制</sub>
+      <img src="./docs/preview-dashboard.png" alt="AirSwitch Dashboard" width="340" /><br/>
+      <sub>Device status, battery levels, and noise control</sub>
     </td>
     <td align="center" width="48%">
-      <img src="./docs/preview-popup.png" alt="AirSwitch 靠近弹窗" width="300" /><br/>
-      <sub>靠近弹窗最终画面</sub>
+      <img src="./docs/preview-popup.png" alt="AirSwitch Proximity Popup" width="300" /><br/>
+      <sub>Proximity popup final frame</sub>
       <br/><br/>
-      <img src="./docs/preview-icons.png" alt="AirSwitch 图标" width="300" /><br/>
-      <sub>应用图标与托盘图标</sub>
+      <img src="./docs/preview-icons.png" alt="AirSwitch Icons" width="300" /><br/>
+      <sub>App icon and system tray icons</sub>
     </td>
   </tr>
 </table>
 
-界面使用 Windows WebView2 渲染，预览图使用模拟设备数据生成。玻璃材质的层级和可读性参考 [Apple 材质设计指南](https://developer.apple.com/design/human-interface-guidelines/materials)。靠近弹窗的交互节奏参考 [AirPods 靠近 iPhone 的配对流程](https://support.apple.com/zh-cn/104989)。耳机和充电盒图像是项目原创三维渲染资源。
+The UI is rendered with Windows WebView2; screenshots use synthetic device data. Glass layering and readability follow [Apple's Materials guidelines](https://developer.apple.com/design/human-interface-guidelines/materials), and the proximity popup pacing follows the [AirPods pairing flow on iPhone](https://support.apple.com/en-us/104989). The earbuds and charging case graphics are original 3D renders created for this project.
 
-不同型号目前共用同一套立体动画。型号名称、能力、电量、佩戴、充电和开盖状态会按 BLE 数据更新，动画外形暂以 AirPods 4 风格场景为统一视觉。
+All models currently share the same 3D animation asset. Model name, capabilities, battery levels, in-ear detection, charging, and lid state update from live BLE data, while the animation geometry uses an AirPods 4-style scene.
 
-## 直接运行
+## Internationalization (i18n)
 
-仓库已生成 Windows x86_64 Release 包。
+AirSwitch supports **English (`en`)** and **Simplified Chinese (`zh-CN`)** across the dashboard, proximity popup, system tray menu, notifications, and HTTP API messages.
+
+- Default language mode is **System**, which automatically matches your Windows UI language (Chinese -> Simplified Chinese; others -> English).
+- Switch anytime under **Settings → General → Language** (`System` / `English` / `简体中文`).
+
+## Quick Start
+
+A prebuilt Windows x86_64 release package is generated at:
 
 ~~~text
 target/verified/AirSwitch-Windows-x86_64.zip
 ~~~
 
-解压后运行 airswitch.exe。airswitch.exe 必须和同目录的 WebView2Loader.dll 放在一起。
+Extract the archive and run `airswitch.exe`. Keep `airswitch.exe` in the same directory as `WebView2Loader.dll` (when built with the GNU toolchain).
 
-也可以直接运行以下文件。
+You can also run the unpacked binary directly:
 
 ~~~text
 target/verified/release/airswitch.exe
 ~~~
 
-运行条件是 Windows 10 或 Windows 11，并安装 WebView2 Runtime。程序不会自动启用开机自启，也不会自动修改 Windows 防火墙。
+Requirements: Windows 10 or Windows 11 with WebView2 Runtime installed. AirSwitch never enables launch-at-startup or modifies Windows Firewall automatically.
 
-常用参数如下。
+Common flags:
 
 ~~~powershell
 .\airswitch.exe
@@ -52,142 +61,143 @@ target/verified/release/airswitch.exe
 .\airswitch.exe --check-runtime
 ~~~
 
---minimized 会启动后收起到托盘。--check-runtime 只检查 WebView2 是否可加载，不会读取配置、注册快捷键或连接蓝牙。
+`--minimized` starts hidden in the system tray. `--check-runtime` only verifies that WebView2 can be loaded without reading configuration, registering hotkeys, or touching Bluetooth.
 
-## 第一次使用
+## First-Time Setup
 
-1. 在 Windows 蓝牙设置中配对 AirPods。设备页的「打开蓝牙设置」按钮可以直接进入系统设置。
-2. 回到 AirSwitch，点击刷新。多副耳机可以在「偏好设置」中指定目标设备。
-3. 点击「连接到此电脑」。默认会尝试将 AirPods 设为 Windows 默认播放输出。
-4. 点击「断开此电脑」释放电脑侧链路。该操作保留蓝牙配对信息，方便 iPhone 重新接管。
-5. 如果系统连接状态更新较慢，可以点击「强制断开」重试。
+1. Pair your AirPods in Windows Bluetooth Settings. The **Open Bluetooth Settings** button on the Device tab opens it directly.
+2. Return to AirSwitch and click refresh. If you have multiple pairs, pick a target device in **Settings**.
+3. Click **Connect to PC**. By default, AirSwitch attempts to switch the Windows default playback output to your AirPods.
+4. Click **Disconnect** to release the PC-side link. Bluetooth pairing is preserved so your iPhone can reclaim the AirPods cleanly.
+5. If Windows is slow to update the connection state, click **Force Disconnect** to retry releasing the link.
 
-## 主面板和靠近弹窗
+## Dashboard & Proximity Popup
 
-主面板包含设备连接状态、左右耳和充电盒电量、RSSI、噪声控制状态，以及快捷指令和偏好设置。
+The dashboard displays connection state, left/right/case battery levels, RSSI, noise control state, iPhone Shortcuts configuration, and app settings.
 
-靠近弹窗支持以下行为。
+The proximity popup supports:
 
-- 盒体转正、盒盖打开、双耳升起并分列展示
-- 左耳、右耳和充电盒分别显示电量与状态
-- 鼠标悬停或键盘操作时暂停自动收起倒计时
-- Esc 关闭弹窗
-- 系统启用减少动态效果时直接显示最终画面
-- 普通电量更新不会重新播放入场动画
+- Case rotation, lid opening, and dual-earbud lift-out reveal animation
+- Per-component battery level and status for Left, Right, and Case
+- Pausing the auto-hide countdown on hover or keyboard focus
+- Dismissing with `Esc`
+- Skipping directly to the final frame when reduced motion is enabled
+- Avoiding entrance animation replays on routine battery updates
 
-默认快捷键如下。
+Default shortcuts and entry points:
 
-| 操作 | 快捷键或入口 |
+| Action | Shortcut / Entry Point |
 | --- | --- |
-| 连接或断开电脑 | Ctrl + Alt + A |
-| 释放电脑侧链路 | Ctrl + Alt + S |
-| 打开主面板 | 左键点击托盘图标 |
-| 预览靠近弹窗 | 设备页、偏好设置或托盘菜单 |
-| 查看日志 | 偏好设置 → 诊断与日志 |
+| Connect or disconnect PC | `Ctrl + Alt + A` |
+| Release PC-side link | `Ctrl + Alt + S` |
+| Open dashboard | Left-click tray icon |
+| Preview proximity popup | Device tab, Settings, or tray menu |
+| View logs | Settings → Diagnostics & Logs |
 
-开关和外观设置会立即保存。文本和数字输入会先形成草稿，点击「保存」后才写入配置。「取消」会恢复上一次保存的值。
+Toggles, dropdowns, language, and appearance apply immediately. Text and number inputs stage as a draft until you click **Save**; **Cancel** reverts to the last saved values.
 
-## iPhone 快捷指令
+## iPhone Shortcuts
 
-让 iPhone 与电脑连接到同一个可信局域网。
+Connect your iPhone and PC to the same trusted LAN.
 
-1. 打开 AirSwitch 的「快捷指令」页。
-2. 启用局域网接口，选择 iPhone 可以访问的电脑 IPv4 地址。
-3. 点击「测试」，确认电脑端服务和 Token 正常。
-4. 复制「切回手机」地址到 iPhone 快捷指令。
-5. 添加「获取 URL 内容」，请求该地址。
-6. 添加「设定播放目的地」，选择 AirPods。
+1. Open the **Shortcuts** tab in AirSwitch.
+2. Enable the LAN API server and choose a PC IPv4 address reachable from your iPhone.
+3. Click **Test** to verify the local server and token authentication.
+4. Copy the **Switch to iPhone** URL into an iPhone Shortcut.
+5. Add **Get Contents of URL** targeting that URL.
+6. Add **Set Playback Destination** and choose your AirPods.
 
-如果使用 Bearer 头模式，在请求头中加入 Authorization，值为 Bearer 加上 Token。令牌默认隐藏，复制按钮仍会复制完整值。重置令牌后，需要同步更新已有快捷指令。
+When using Bearer header mode, add an `Authorization` header with the value `Bearer <token>`. The token is masked by default while copy buttons always copy the full value. After resetting the token, update your existing Shortcuts.
 
-默认端口是 17321。应用不会自动修改防火墙。手机访问超时时，可以在快捷指令页复制与当前端口匹配的 PowerShell 命令，并以管理员身份按需执行。
+The default port is `17321`. AirSwitch never changes Windows Firewall automatically. If your phone times out, copy the matching PowerShell command from the Shortcuts tab and run it manually as Administrator if desired.
 
 ### HTTP API
 
-| 方法与路径 | 作用 |
+| Method & Path | Description |
 | --- | --- |
-| GET /api/status | 查询连接、型号、电量、佩戴、充电、开盖和噪声控制状态 |
-| GET 或 POST /api/connect | 连接电脑，按配置决定是否切换默认音频输出 |
-| GET 或 POST /api/release | 释放电脑侧链路并保留配对 |
-| POST /api/mode | 切换 anc、transparency、adaptive 或 off |
+| `GET /api/status` | Query connection, model, battery, in-ear, charging, lid, and noise control state |
+| `GET` or `POST /api/connect` | Connect to PC and optionally switch default audio output |
+| `GET` or `POST /api/release` | Release PC-side link while keeping Bluetooth pairing |
+| `POST /api/mode` | Switch mode to `anc`, `transparency`, `adaptive`, or `off` |
 
-鉴权支持 Authorization Bearer Token，也支持 URL 查询参数 token。
+Authentication supports either the `Authorization: Bearer <token>` header or the `?token=<token>` query parameter.
 
-## 设备、电量与噪声控制
+## Devices, Battery & Noise Control
 
-- BLE 电量以 10% 为步进
-- 「—」表示设备没有上报电量
-- 0% 表示设备明确上报没电
-- 自动模式结合 Windows PnP 型号、信号强度和开盖冷却过滤附近广播
-- AirPods 3 和 AirPods 4 标准版不支持降噪模式
-- AirPods 4 主动降噪版还需要主机允许 AAP L2CAP 通道
+- BLE battery levels are reported in 10% increments
+- `—` means the device did not report a battery level
+- `0%` means the device explicitly reported 0%
+- Automatic filtering combines Windows PnP model ID, RSSI, and lid-open cooldown to ignore nearby broadcasts
+- AirPods 3 and standard AirPods 4 do not support ANC
+- AirPods 4 (ANC) also requires the host Bluetooth stack to allow AAP L2CAP connections
 
-Windows 原生蓝牙栈可能拒绝用户态 AAP L2CAP 连接。遇到这种情况，界面会显示「Windows 受限」，API 会返回明确错误，程序不会伪造模式切换成功。
+The native Windows Bluetooth stack may block user-mode AAP L2CAP channels. When that happens, the UI honestly reports **Windows limited**, the API returns a clear error, and AirSwitch never fakes a successful mode switch.
 
-## 从源码构建
+## Build from Source
 
-### 环境要求
+### Prerequisites
 
-- Windows 10 或 Windows 11
+- Windows 10 or Windows 11
 - WebView2 Runtime
 - Rust stable toolchain
-- rustfmt 和 clippy
+- `rustfmt` and `clippy`
 
-常规构建不需要 Python、Node.js 或外部图片服务。
+Standard builds do not require Python, Node.js, or external image services.
 
 ~~~powershell
 cargo run --locked
 cargo build --release --locked
 ~~~
 
-Release 构建会生成 airswitch.exe。GNU 工具链还需要同目录的 WebView2Loader.dll。
+Release builds output `airswitch.exe`. GNU toolchain builds also require `WebView2Loader.dll` in the same directory.
 
-生成可分发压缩包并检查解压后的运行时。
+Build a distributable archive and run the extracted runtime check:
 
 ~~~powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 ~~~
 
-## 自动验收
+## Automated Verification
 
-运行完整硬检查。
+Run the full verification suite:
 
 ~~~powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1
 ~~~
 
-检查内容包含以下项目。
+Checks include:
 
-- cargo fmt 和 cargo clippy -D warnings
-- 25 项 Rust 测试
-- 真实 WebView2 页面、交互和多尺寸布局
-- 64 帧动画的像素边界与透明边缘
-- 重复和混合 BLE 广播基准
-- IPC 动作类型、权限和配置范围
-- git diff --check
+- `cargo fmt` and `cargo clippy -D warnings`
+- Rust unit & integration tests (BLE parsing, AAP codec, config, debouncer, HTTP API, i18n, IPC guards)
+- Real WebView2 page, interaction, and multi-size layout checks (in both `en` and `zh-CN`)
+- 64-frame animation sheet bounds and transparency checks
+- Repeated and mixed BLE broadcast performance benchmarks
+- IPC action types, window permissions, and preference bounds
+- `git diff --check`
 
-当前 Release 基准中，重复广播的下游提交从 100,000 次降到 1 次，混合广播从 100,000 次降到 500 次。该数字衡量模拟 BLE 读数到 UI 下游的处理路径，不代表真实蓝牙连接或 iPhone 接管的端到端速度。
+In current Release benchmarks, downstream submissions drop from 100,000 to 1 for repeated broadcasts and from 100,000 to 500 for mixed broadcasts. These figures measure the simulated BLE-to-UI pipeline, not end-to-end Bluetooth or iPhone handoff latency.
 
-更多不变量、反例和可复现口径见 [docs/engineering-checklist.md](./docs/engineering-checklist.md)。需要真实耳机、真实 iPhone 或特定驱动才能完成的项目见 [IMPOSSIBLE.md](./IMPOSSIBLE.md)。
+See [docs/engineering-checklist.md](./docs/engineering-checklist.md) for invariants and benchmark methodology. Items requiring physical AirPods, an iPhone, or specific drivers are tracked in [IMPOSSIBLE.md](./IMPOSSIBLE.md).
 
-## 项目结构
+## Project Structure
 
 ~~~text
-src/service.rs              设备状态、BLE 过滤、连接与释放
-src/ui/app.rs               tao、wry、托盘和窗口事件
-src/ui/mod.rs               页面嵌入、IPC 动作和 PopupState
-ui/dashboard.html           主面板、快捷指令和偏好设置
-ui/popup.html               靠近弹窗
-ui/shared.css               两个页面共用的玻璃材质与控件样式
-ui/shared.js                两个页面共用的主题、电池和切换逻辑
-assets/motion.webp          64 帧弹窗动画
-assets/devices.webp         主面板和减少动态效果使用的静帧
-scripts/verify.ps1          提交前硬检查
-scripts/benchmark.ps1       性能基准
-scripts/package.ps1         Release 打包与运行时检查
-IMPOSSIBLE.md               实机验收待办
+src/i18n.rs                 Language detection and en / zh-CN translation helpers
+src/service.rs              Device state, BLE filtering, connect & release
+src/ui/app.rs               tao, wry, tray, and window event loop
+src/ui/mod.rs               Embedded pages, IPC actions, and Preferences validation
+ui/dashboard.html           Dashboard, Shortcuts, and Settings views
+ui/popup.html               Proximity popup
+ui/shared.css               Shared glass styling and control styles
+ui/shared.js                Shared theme, i18n, battery, and switch logic
+assets/motion.webp          64-frame popup animation sheet
+assets/devices.webp         Static image for dashboard and reduced motion
+scripts/verify.ps1          Pre-commit verification script
+scripts/benchmark.ps1       Performance benchmarks
+scripts/package.ps1         Release packaging and runtime smoke test
+IMPOSSIBLE.md               Hardware-only acceptance checklist
 ~~~
 
 ## License
 
-本项目基于 [MIT Non-Commercial License](./LICENSE) 开源，仅限个人及非商业用途。未经版权人书面许可，不得用于商业用途或售卖。
+Licensed under the [MIT Non-Commercial License](./LICENSE) for personal and non-commercial use only. Commercial use or resale is prohibited without written permission from the copyright holder.

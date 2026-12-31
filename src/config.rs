@@ -46,6 +46,8 @@ pub struct AppConfig {
     pub popup_min_rssi: i16,
     /// UI theme preference: "system" | "dark" | "light".
     pub theme: String,
+    /// UI language preference: "system" | "en" | "zh-CN".
+    pub language: String,
 
     /// Autostart with Windows (HKCU\...\Run). Defaults to false and is never enabled automatically.
     pub launch_at_startup: bool,
@@ -69,6 +71,7 @@ impl Default for AppConfig {
             popup_cooldown_secs: 20,
             popup_min_rssi: -75,
             theme: "system".to_string(),
+            language: "system".to_string(),
             launch_at_startup: false,
         }
     }
@@ -144,6 +147,7 @@ impl AppConfig {
                 self.target_device_address = None;
             }
         }
+        self.language = crate::i18n::normalize_language_pref(&self.language).to_string();
     }
 
     pub fn regenerate_token(&mut self) -> String {

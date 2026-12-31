@@ -6,21 +6,59 @@ use crate::aap::codec::{
     encode_listening_mode_frame, format_hex, AAP_HANDSHAKE_PACKET, AAP_L2CAP_PSM,
     AAP_REQUEST_NOTIFICATIONS_PACKET, AAP_SET_FEATURE_FLAGS_PACKET,
 };
+use crate::i18n::{current_lang, Lang};
 use crate::model::{AapChannelState, AapStatus, AirPodsModel, ListeningMode};
 
 #[derive(Debug, Error)]
 pub enum AapTransportError {
-    #[error("当前设备型号 ({model}) 硬件不支持 {mode} 模式")]
+    #[error("{}", format_model_unsupported(current_lang(), model, mode))]
     ModelUnsupported { model: String, mode: String },
-    #[error("蓝牙设备未连接，无法发送 AAP 降噪控制指令")]
+    #[error("{}", current_lang().pick("Bluetooth device is disconnected; cannot send AAP noise control command", "蓝牙设备未连接，无法发送 AAP 降噪控制指令"))]
     DeviceDisconnected,
-    #[error("Windows 蓝牙协议栈当前不允许用户态建立 L2CAP PSM 0x1001 通道 ({detail})")]
+    #[error("{}", format_host_l2cap_unavailable(current_lang(), detail))]
     HostL2capUnavailable { code: i32, detail: String },
-    #[error("AAP 通道通信失败: {0}")]
+    #[error("{}", format_io_error(current_lang(), .0))]
     Io(String),
 }
 
+fn format_model_unsupported(lang: Lang, model: &str, mode: &str) -> String {
+    lang.pick(
+        format!("This model ({model}) does not support {mode} mode"),
+        format!("当前设备型号 ({model}) 硬件不支持 {mode} 模式"),
+    )
+}
+
+fn format_host_l2cap_unavailable(lang: Lang, detail: &str) -> String {
+    lang.pick(
+        format!("Windows Bluetooth stack does not allow user-mode L2CAP PSM 0x1001 ({detail})"),
+        format!("Windows 蓝牙协议栈当前不允许用户态建立 L2CAP PSM 0x1001 通道 ({detail})"),
+    )
+}
+
+fn format_io_error(lang: Lang, err: &str) -> String {
+    lang.pick(
+        format!("AAP channel communication failed: {err}"),
+        format!("AAP 通道通信失败: {err}"),
+    )
+}
+
 impl AapTransportError {
+    pub fn localized_message(&self, lang: Lang) -> String {
+        match self {
+            Self::ModelUnsupported { model, mode } => format_model_unsupported(lang, model, mode),
+            Self::DeviceDisconnected => lang
+                .pick(
+                    "Bluetooth device is disconnected; cannot send AAP noise control command",
+                    "蓝牙设备未连接，无法发送 AAP 降噪控制指令",
+                )
+                .to_string(),
+            Self::HostL2capUnavailable { detail, .. } => {
+                format_host_l2cap_unavailable(lang, detail)
+            }
+            Self::Io(err) => format_io_error(lang, err),
+        }
+    }
+
     pub fn error_code(&self) -> &'static str {
         match self {
             Self::ModelUnsupported { .. } => "MODEL_UNSUPPORTED",
@@ -106,17 +144,25 @@ impl WindowsAapTransport {
                     let code = WSAGetLastError().0;
                     let _ = WSACleanup();
                     if matches!(code, WSAEPROTONOSUPPORT | WSAESOCKTNOSUPPORT | WSAEACCES) {
+                        let lang = current_lang();
                         return Err(AapTransportError::HostL2capUnavailable {
                             code,
-                            detail: format!(
-                                "WinSock error {}：Windows 原生用户态蓝牙驱动未开放 L2CAP (PSM 0x{:04X}) 套接字，需内核级 L2CAP 驱动或系统支持",
-                                code, AAP_L2CAP_PSM
+                            detail: lang.pick(
+                                format!(
+                                    "WinSock error {}: Windows user-mode Bluetooth driver does not expose L2CAP (PSM 0x{:04X}) sockets; a kernel-mode L2CAP driver or OS support is required",
+                                    code, AAP_L2CAP_PSM
+                                ),
+                                format!(
+                                    "WinSock error {}：Windows 原生用户态蓝牙驱动未开放 L2CAP (PSM 0x{:04X}) 套接字，需内核级 L2CAP 驱动或系统支持",
+                                    code, AAP_L2CAP_PSM
+                                ),
                             ),
                         });
                     }
-                    return Err(AapTransportError::Io(format!(
-                        "创建 Bluetooth L2CAP 套接字失败 (WSA {})",
-                        code
+                    let lang = current_lang();
+                    return Err(AapTransportError::Io(lang.pick(
+                        format!("Failed to create Bluetooth L2CAP socket (WSA {})", code),
+                        format!("创建 Bluetooth L2CAP 套接字失败 (WSA {})", code),
                     )));
                 }
             };
@@ -141,17 +187,31 @@ impl WindowsAapTransport {
                     code,
                     WSAEPROTONOSUPPORT | WSAESOCKTNOSUPPORT | WSAEACCES | WSAENETDOWN
                 ) {
+                    let lang = current_lang();
                     return Err(AapTransportError::HostL2capUnavailable {
                         code,
-                        detail: format!(
-                            "WSA {}：Windows 原生蓝牙栈禁止普通应用直连 L2CAP 0x{:04X}，请长按耳机柄切换或安装内核级 AAP 驱动",
-                            code, AAP_L2CAP_PSM
+                        detail: lang.pick(
+                            format!(
+                                "WSA {}: Windows native Bluetooth stack blocks direct L2CAP 0x{:04X} connections from user-mode apps; press and hold the stem to switch or install a kernel AAP driver",
+                                code, AAP_L2CAP_PSM
+                            ),
+                            format!(
+                                "WSA {}：Windows 原生蓝牙栈禁止普通应用直连 L2CAP 0x{:04X}，请长按耳机柄切换或安装内核级 AAP 驱动",
+                                code, AAP_L2CAP_PSM
+                            ),
                         ),
                     });
                 }
-                return Err(AapTransportError::Io(format!(
-                    "连接 AirPods AAP L2CAP 通道 (PSM 0x{:04X}) 失败 (WSA {})",
-                    AAP_L2CAP_PSM, code
+                let lang = current_lang();
+                return Err(AapTransportError::Io(lang.pick(
+                    format!(
+                        "Failed to connect to AirPods AAP L2CAP channel (PSM 0x{:04X}) (WSA {})",
+                        AAP_L2CAP_PSM, code
+                    ),
+                    format!(
+                        "连接 AirPods AAP L2CAP 通道 (PSM 0x{:04X}) 失败 (WSA {})",
+                        AAP_L2CAP_PSM, code
+                    ),
                 )));
             }
 
@@ -165,10 +225,14 @@ impl WindowsAapTransport {
                     let code = WSAGetLastError().0;
                     let _ = closesocket(sock);
                     let _ = WSACleanup();
-                    return Err(AapTransportError::Io(format!(
-                        "发送 AAP 帧 [{}] 失败 (WSA {})",
-                        format_hex(frame),
-                        code
+                    let lang = current_lang();
+                    return Err(AapTransportError::Io(lang.pick(
+                        format!(
+                            "Failed to send AAP frame [{}] (WSA {})",
+                            format_hex(frame),
+                            code
+                        ),
+                        format!("发送 AAP 帧 [{}] 失败 (WSA {})", format_hex(frame), code),
                     )));
                 }
             }
@@ -181,9 +245,15 @@ impl WindowsAapTransport {
 
     #[cfg(not(windows))]
     fn try_send_l2cap_frames(_bt_address: u64, _frames: &[&[u8]]) -> Result<(), AapTransportError> {
+        let lang = current_lang();
         Err(AapTransportError::HostL2capUnavailable {
             code: -1,
-            detail: "非 Windows 平台未启用 WinSock Bluetooth L2CAP 适配器".to_string(),
+            detail: lang
+                .pick(
+                    "WinSock Bluetooth L2CAP adapter is disabled on non-Windows platforms",
+                    "非 Windows 平台未启用 WinSock Bluetooth L2CAP 适配器",
+                )
+                .to_string(),
         })
     }
 
@@ -196,9 +266,14 @@ impl WindowsAapTransport {
         if Self::has_bound_aap_kernel_service() {
             Ok(())
         } else {
+            let lang = current_lang();
             Err((
                 10050,
-                "Windows 原生蓝牙未向普通应用开放 L2CAP (0x1001) 控制通道，请长按耳机柄切换（或需内核级 AAP 驱动）；电量、弹窗与一键切设备不受影响".to_string(),
+                lang.pick(
+                    "Windows native Bluetooth does not expose the L2CAP (0x1001) control channel to user-mode apps. Press and hold the AirPods stem to switch (or install a kernel AAP driver). Battery, popup, and one-click device switching are unaffected.",
+                    "Windows 原生蓝牙未向普通应用开放 L2CAP (0x1001) 控制通道，请长按耳机柄切换（或需内核级 AAP 驱动）；电量、弹窗与一键切设备不受影响",
+                )
+                .to_string(),
             ))
         }
     }
@@ -338,7 +413,12 @@ impl WindowsAapTransport {
 
     #[cfg(not(windows))]
     fn probe_l2cap_socket_support() -> Result<(), (i32, String)> {
-        Err((-1, "仅支持 Windows 主机探测".to_string()))
+        Err((
+            -1,
+            current_lang()
+                .pick("Supported on Windows hosts only", "仅支持 Windows 主机探测")
+                .to_string(),
+        ))
     }
 }
 
@@ -349,16 +429,24 @@ impl AapTransport for WindowsAapTransport {
         connected: bool,
         model: Option<AirPodsModel>,
     ) -> AapStatus {
+        let lang = current_lang();
         if let Some(m) = model {
             let caps = m.capabilities();
             if !caps.supports_anc && !caps.supports_transparency {
+                let model_name = m.display_name_for(lang);
                 return AapStatus {
                     state: AapChannelState::NotApplicable,
                     supported_by_model: false,
                     can_control_on_host: false,
-                    reason: format!(
-                        "{} 硬件不支持主动降噪/通透模式，已自动降级隐藏降噪控制",
-                        m.display_name()
+                    reason: lang.pick(
+                        format!(
+                            "{} does not support ANC or Transparency; noise controls are hidden",
+                            model_name
+                        ),
+                        format!(
+                            "{} 硬件不支持主动降噪/通透模式，已自动降级隐藏降噪控制",
+                            model_name
+                        ),
                     ),
                     psm: AAP_L2CAP_PSM,
                 };
@@ -374,7 +462,12 @@ impl AapTransport for WindowsAapTransport {
                 state: AapChannelState::Disconnected,
                 supported_by_model,
                 can_control_on_host: false,
-                reason: "请先将 AirPods 连接到电脑，再进行降噪通道探测".to_string(),
+                reason: lang
+                    .pick(
+                        "Connect your AirPods to this PC before probing the noise control channel",
+                        "请先将 AirPods 连接到电脑，再进行降噪通道探测",
+                    )
+                    .to_string(),
                 psm: AAP_L2CAP_PSM,
             };
         }
@@ -384,7 +477,10 @@ impl AapTransport for WindowsAapTransport {
                 state: AapChannelState::Ready,
                 supported_by_model: true,
                 can_control_on_host: true,
-                reason: format!("AAP L2CAP (PSM 0x{:04X}) 套接字探测就绪", AAP_L2CAP_PSM),
+                reason: lang.pick(
+                    format!("AAP L2CAP (PSM 0x{:04X}) socket ready", AAP_L2CAP_PSM),
+                    format!("AAP L2CAP (PSM 0x{:04X}) 套接字探测就绪", AAP_L2CAP_PSM),
+                ),
                 psm: AAP_L2CAP_PSM,
             },
             Err((_code, reason)) => AapStatus {
@@ -404,11 +500,12 @@ impl AapTransport for WindowsAapTransport {
         model: Option<AirPodsModel>,
         mode: ListeningMode,
     ) -> Result<ListeningMode, AapTransportError> {
+        let lang = current_lang();
         if let Some(m) = model {
             if !m.supports_mode(mode) {
                 return Err(AapTransportError::ModelUnsupported {
-                    model: m.display_name(),
-                    mode: mode.display_zh().to_string(),
+                    model: m.display_name_for(lang),
+                    mode: mode.display_name(lang).to_string(),
                 });
             }
         }
@@ -458,13 +555,18 @@ impl AapTransport for MockAapTransport {
         connected: bool,
         model: Option<AirPodsModel>,
     ) -> AapStatus {
+        let lang = current_lang();
         if let Some(m) = model {
             if !m.capabilities().supports_anc {
+                let model_name = m.display_name_for(lang);
                 return AapStatus {
                     state: AapChannelState::NotApplicable,
                     supported_by_model: false,
                     can_control_on_host: false,
-                    reason: format!("{} 不支持降噪/通透模式", m.display_name()),
+                    reason: lang.pick(
+                        format!("{} does not support ANC or Transparency", model_name),
+                        format!("{} 不支持降噪/通透模式", model_name),
+                    ),
                     psm: AAP_L2CAP_PSM,
                 };
             }
@@ -476,7 +578,7 @@ impl AapTransport for MockAapTransport {
                     .map(|m| m.capabilities().supports_anc)
                     .unwrap_or(false),
                 can_control_on_host: false,
-                reason: "设备未连接".to_string(),
+                reason: lang.pick("Device disconnected", "设备未连接").to_string(),
                 psm: AAP_L2CAP_PSM,
             };
         }
@@ -485,7 +587,9 @@ impl AapTransport for MockAapTransport {
                 state: AapChannelState::Ready,
                 supported_by_model: true,
                 can_control_on_host: true,
-                reason: "Mock AAP L2CAP 通道就绪".to_string(),
+                reason: lang
+                    .pick("Mock AAP L2CAP channel ready", "Mock AAP L2CAP 通道就绪")
+                    .to_string(),
                 psm: AAP_L2CAP_PSM,
             }
         } else {
@@ -493,7 +597,12 @@ impl AapTransport for MockAapTransport {
                 state: AapChannelState::UnavailableOnWindows,
                 supported_by_model: true,
                 can_control_on_host: false,
-                reason: "模拟 Windows L2CAP 不可用 (WSA 10043)".to_string(),
+                reason: lang
+                    .pick(
+                        "Simulated Windows L2CAP unavailable (WSA 10043)",
+                        "模拟 Windows L2CAP 不可用 (WSA 10043)",
+                    )
+                    .to_string(),
                 psm: AAP_L2CAP_PSM,
             }
         }
@@ -506,11 +615,12 @@ impl AapTransport for MockAapTransport {
         model: Option<AirPodsModel>,
         mode: ListeningMode,
     ) -> Result<ListeningMode, AapTransportError> {
+        let lang = current_lang();
         if let Some(m) = model {
             if !m.supports_mode(mode) {
                 return Err(AapTransportError::ModelUnsupported {
-                    model: m.display_name(),
-                    mode: mode.display_zh().to_string(),
+                    model: m.display_name_for(lang),
+                    mode: mode.display_name(lang).to_string(),
                 });
             }
         }
@@ -518,9 +628,15 @@ impl AapTransport for MockAapTransport {
             return Err(AapTransportError::DeviceDisconnected);
         }
         if !self.host_supports_l2cap {
+            let lang = current_lang();
             return Err(AapTransportError::HostL2capUnavailable {
                 code: 10043,
-                detail: "模拟 Windows 驱动不支持用户态 L2CAP".to_string(),
+                detail: lang
+                    .pick(
+                        "Simulated Windows driver does not support user-mode L2CAP",
+                        "模拟 Windows 驱动不支持用户态 L2CAP",
+                    )
+                    .to_string(),
             });
         }
         let frame =
