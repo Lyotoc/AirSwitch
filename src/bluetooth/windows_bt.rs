@@ -44,13 +44,16 @@ pub fn resolve_model_from_pnp_pid(pid: u16) -> Option<AirPodsModel> {
 ///
 /// Design principle:
 /// - **NEVER** calls `BluetoothRemoveDevice` (preserves Bluetooth pairing permanently).
-/// - **Fast Release**: first attempts `IOCTL_BTH_DISCONNECT_DEVICE` (`0x0041000C`) directly on the
-///   local Bluetooth radio handle to tear down the active ACL baseband link in milliseconds so
-///   iPhone can immediately take over; if still connected or access-restricted by driver, falls
-///   back to `BluetoothSetServiceState(..., BLUETOOTH_SERVICE_DISABLE)` for A2DP/HFP/AVRCP.
-/// - **Fast Connect**: enables A2DP/HFP/AVRCP profiles via `BluetoothSetServiceState(..., ENABLE)`
-///   and optionally attempts a brief Winsock RFCOMM wake-up, then switches Windows default audio
-///   playback device via CoreAudio `IPolicyConfig`.
+/// - **Fast Release**: first sends `KSPROPERTY_ONESHOT_DISCONNECT` via CoreAudio/KS to ask
+///   `BthA2dp.sys` / `bthhfenum.sys` to cleanly release the audio profiles while keeping PnP
+///   endpoints intact; if still connected, falls back to `IOCTL_BTH_DISCONNECT_DEVICE`
+///   (`0x0041000C`) to tear down the ACL baseband link. Only disables Bluetooth services as a
+///   last resort if both methods fail and the link remains stuck.
+/// - **Stable Connect**: leaves already-installed Bluetooth services untouched (checks
+///   `BluetoothEnumerateInstalledServices` first), sends `KSPROPERTY_ONESHOT_RECONNECT` to the
+///   A2DP Stereo endpoint (mirroring Windows 11 Sound Settings without spawning bare RFCOMM SDP
+///   queries that cause connect/disconnect loops), waits for the active playback endpoint, and
+///   switches Windows default audio output via CoreAudio `IPolicyConfig`.
 #[derive(Debug, Default)]
 pub struct WindowsBluetoothController;
 
@@ -70,16 +73,16 @@ mod win_bt {
     use anyhow::Result;
     use windows::core::GUID;
     use windows::Win32::Devices::Bluetooth::{
-        BluetoothFindDeviceClose, BluetoothFindFirstDevice, BluetoothFindFirstRadio,
-        BluetoothFindNextDevice, BluetoothFindNextRadio, BluetoothFindRadioClose,
-        BluetoothGetDeviceInfo, BluetoothSetServiceState, BLUETOOTH_ADDRESS,
-        BLUETOOTH_DEVICE_INFO, BLUETOOTH_DEVICE_SEARCH_PARAMS, BLUETOOTH_FIND_RADIO_PARAMS,
-        BLUETOOTH_SERVICE_DISABLE, BLUETOOTH_SERVICE_ENABLE,
+        BluetoothEnumerateInstalledServices, BluetoothFindDeviceClose, BluetoothFindFirstDevice,
+        BluetoothFindFirstRadio, BluetoothFindNextDevice, BluetoothFindNextRadio,
+        BluetoothFindRadioClose, BluetoothGetDeviceInfo, BluetoothSetServiceState,
+        BLUETOOTH_ADDRESS, BLUETOOTH_DEVICE_INFO, BLUETOOTH_DEVICE_SEARCH_PARAMS,
+        BLUETOOTH_FIND_RADIO_PARAMS, BLUETOOTH_SERVICE_DISABLE, BLUETOOTH_SERVICE_ENABLE,
     };
-    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Foundation::{CloseHandle, ERROR_MORE_DATA, ERROR_SUCCESS, HANDLE};
     use windows::Win32::System::IO::DeviceIoControl;
 
-    use crate::bluetooth::audio;
+    use crate::bluetooth::audio::{self, BtAudioAction};
     use crate::bluetooth::controller::SwitchResult;
     use crate::bluetooth::windows_bt::{
         parse_bthenum_apple_pid, parse_bthenum_instance_mac, resolve_model_from_pnp_pid,
@@ -326,6 +329,38 @@ mod win_bt {
         Ok(list)
     }
 
+    fn list_installed_services(
+        radio: HANDLE,
+        info: &BLUETOOTH_DEVICE_INFO,
+    ) -> Option<Vec<GUID>> {
+        let mut count = 0u32;
+        let rc = unsafe { BluetoothEnumerateInstalledServices(Some(radio), info, &mut count, None) };
+        if rc == ERROR_SUCCESS.0 && count == 0 {
+            return Some(Vec::new());
+        }
+        if rc != ERROR_MORE_DATA.0 && rc != ERROR_SUCCESS.0 {
+            return None;
+        }
+        if count == 0 {
+            return Some(Vec::new());
+        }
+        let mut guids = vec![GUID::default(); count as usize];
+        let rc2 = unsafe {
+            BluetoothEnumerateInstalledServices(
+                Some(radio),
+                info,
+                &mut count,
+                Some(guids.as_mut_ptr()),
+            )
+        };
+        if rc2 == ERROR_SUCCESS.0 {
+            guids.truncate(count as usize);
+            Some(guids)
+        } else {
+            None
+        }
+    }
+
     pub fn release(target_address: u64, device_name: &str) -> Result<SwitchResult> {
         let start = Instant::now();
         let radios = open_local_radios();
@@ -340,46 +375,65 @@ mod win_bt {
             });
         }
 
+        let mut ks_disconnected = 0usize;
         let mut ioctl_ok = false;
         let mut service_disabled = 0usize;
 
-        // Step 1: Try instant ACL baseband disconnect (IOCTL_BTH_DISCONNECT_DEVICE).
-        // This tears down the active radio link without unpairing or changing profile configuration.
-        for &radio in &radios {
-            let mut bth_addr: u64 = target_address;
-            let mut bytes_returned = 0u32;
-            let res = unsafe {
-                DeviceIoControl(
-                    radio,
-                    IOCTL_BTH_DISCONNECT_DEVICE,
-                    Some(&mut bth_addr as *mut u64 as *const c_void),
-                    size_of::<u64>() as u32,
-                    None,
-                    0,
-                    Some(&mut bytes_returned),
-                    None,
-                )
-            };
-            if res.is_ok() {
-                ioctl_ok = true;
-            }
+        // Step 1: Cleanly ask Windows Bluetooth audio drivers (A2DP + HFP) to disconnect via
+        // KSPROPERTY_ONESHOT_DISCONNECT. This keeps PnP audio endpoints intact for fast, stable
+        // reconnection later and never removes Bluetooth pairing.
+        if let Ok(count) = audio::trigger_bt_audio_oneshot(device_name, BtAudioAction::Disconnect) {
+            ks_disconnected = count;
         }
 
-        // Wait briefly for stack to reflect link teardown
-        if ioctl_ok {
-            for _ in 0..8 {
+        if ks_disconnected > 0 {
+            for _ in 0..10 {
                 if !is_device_connected(Some(radios[0]), target_address) {
                     break;
                 }
-                thread::sleep(Duration::from_millis(30));
+                thread::sleep(Duration::from_millis(45));
+            }
+        }
+
+        // Step 2: If still connected (or no active KS endpoint was found), tear down the active
+        // ACL baseband link via IOCTL_BTH_DISCONNECT_DEVICE (still preserves pairing & PnP nodes).
+        if is_device_connected(Some(radios[0]), target_address) || ks_disconnected == 0 {
+            for &radio in &radios {
+                let mut bth_addr: u64 = target_address;
+                let mut bytes_returned = 0u32;
+                let res = unsafe {
+                    DeviceIoControl(
+                        radio,
+                        IOCTL_BTH_DISCONNECT_DEVICE,
+                        Some(&mut bth_addr as *mut u64 as *const c_void),
+                        size_of::<u64>() as u32,
+                        None,
+                        0,
+                        Some(&mut bytes_returned),
+                        None,
+                    )
+                };
+                if res.is_ok() {
+                    ioctl_ok = true;
+                }
+            }
+
+            if ioctl_ok {
+                for _ in 0..10 {
+                    if !is_device_connected(Some(radios[0]), target_address) {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(40));
+                }
             }
         }
 
         let still_connected = is_device_connected(Some(radios[0]), target_address);
 
-        // Step 2: If ACL IOCTL was rejected or device stayed attached, disable audio services
-        // via BluetoothSetServiceState (still preserves Bluetooth pairing!).
-        if !ioctl_ok || still_connected {
+        // Step 3: Last-resort fallback only if BOTH KS disconnect and ACL IOCTL failed completely
+        // while the device stayed stuck connected. Avoids uninstalling PnP audio endpoints on
+        // normal disconnects (which causes flaky reconnects).
+        if still_connected && ks_disconnected == 0 && !ioctl_ok {
             let mut info = make_device_info(target_address);
             let _ = unsafe { BluetoothGetDeviceInfo(Some(radios[0]), &mut info) };
             for &radio in &radios {
@@ -397,41 +451,26 @@ mod win_bt {
                     }
                 }
             }
-            // Retry ACL drop once more after disabling audio services
-            for &radio in &radios {
-                let mut bth_addr: u64 = target_address;
-                let mut bytes_returned = 0u32;
-                let _ = unsafe {
-                    DeviceIoControl(
-                        radio,
-                        IOCTL_BTH_DISCONNECT_DEVICE,
-                        Some(&mut bth_addr as *mut u64 as *const c_void),
-                        size_of::<u64>() as u32,
-                        None,
-                        0,
-                        Some(&mut bytes_returned),
-                        None,
-                    )
-                };
-            }
-            thread::sleep(Duration::from_millis(80));
+            thread::sleep(Duration::from_millis(120));
         }
 
         let final_connected = is_device_connected(Some(radios[0]), target_address);
         close_radios(radios);
 
         let elapsed_ms = start.elapsed().as_millis() as u64;
-        let method = if ioctl_ok && service_disabled == 0 {
+        let method = if ks_disconnected > 0 && !ioctl_ok {
+            "ks_oneshot_disconnect"
+        } else if ks_disconnected > 0 && ioctl_ok {
+            "ks_and_ioctl_disconnect"
+        } else if ioctl_ok {
             "ioctl_bth_disconnect_device"
-        } else if ioctl_ok && service_disabled > 0 {
-            "ioctl_and_service_disable"
         } else if service_disabled > 0 {
             "bluetooth_set_service_state_disable"
         } else {
             "no_active_link_or_denied"
         };
 
-        let ok = !final_connected || ioctl_ok || service_disabled > 0;
+        let ok = !final_connected || ks_disconnected > 0 || ioctl_ok || service_disabled > 0;
         let message = if !final_connected {
             format!(
                 "已释放 {}（{}ms，保留蓝牙配对，iPhone 现在可秒连）",
@@ -475,60 +514,190 @@ mod win_bt {
         let mut info = make_device_info(target_address);
         let _ = unsafe { BluetoothGetDeviceInfo(Some(radios[0]), &mut info) };
 
+        // Fast path: if already connected AND an active playback endpoint is present,
+        // do not touch Bluetooth services or re-trigger reconnect; only switch default audio.
+        let already_connected = info.fConnected.as_bool();
+        let already_has_audio = audio::is_active_playback_matching(device_name);
+        if already_connected && already_has_audio {
+            close_radios(radios);
+            let audio_switched = if set_default_audio {
+                audio::set_default_playback_by_name(device_name).unwrap_or(false)
+            } else {
+                false
+            };
+            let elapsed_ms = start.elapsed().as_millis() as u64;
+            let message = if audio_switched {
+                format!("{} 已连接，已设为 Windows 默认音频输出（{}ms）", device_name, elapsed_ms)
+            } else {
+                format!("{} 已连接到此电脑", device_name)
+            };
+            return Ok(SwitchResult {
+                ok: true,
+                connected: true,
+                audio_switched,
+                elapsed_ms,
+                method: "already_connected".to_string(),
+                message,
+            });
+        }
+
+        // Step 1: Only re-enable audio services that are actually missing/disabled
+        // (e.g. disabled by an older release path). Never blindly call BluetoothSetServiceState
+        // on already-enabled profiles, which can churn BTHENUM drivers without opening A2DP.
         let mut enabled_count = 0usize;
-        for &radio in &radios {
-            // Re-enable A2DP Sink and Hands-Free profiles. If they were disabled during release,
-            // enabling them tells Windows Audio Endpoint Builder to reconnect the headphones.
-            for guid in &[AUDIO_SINK_UUID, HANDSFREE_UUID, AVRCP_UUID, AVRCP_TARGET_UUID] {
-                let rc = unsafe {
-                    BluetoothSetServiceState(Some(radio), &info, guid, BLUETOOTH_SERVICE_ENABLE)
-                };
-                if rc == 0 {
-                    enabled_count += 1;
+        if let Some(installed) = list_installed_services(radios[0], &info) {
+            let desired = [AUDIO_SINK_UUID, HANDSFREE_UUID, AVRCP_UUID, AVRCP_TARGET_UUID];
+            let missing: Vec<GUID> = desired
+                .into_iter()
+                .filter(|g| !installed.contains(g))
+                .collect();
+            if !missing.is_empty() {
+                for &radio in &radios {
+                    for guid in &missing {
+                        let rc = unsafe {
+                            BluetoothSetServiceState(
+                                Some(radio),
+                                &info,
+                                guid,
+                                BLUETOOTH_SERVICE_ENABLE,
+                            )
+                        };
+                        if rc == 0 {
+                            enabled_count += 1;
+                        }
+                    }
+                }
+                if enabled_count > 0 {
+                    // Let Windows PnP finish enumerating the MMDevice audio endpoints.
+                    thread::sleep(Duration::from_millis(500));
                 }
             }
         }
 
-        // If already enabled or Windows didn't initiate paging immediately, toggle A2DP
-        // cleanly or trigger a quick WinRT RFCOMM service query to wake the Bluetooth ACL link.
-        if !is_device_connected(Some(radios[0]), target_address) {
-            trigger_winrt_reconnect_wake(target_address);
-        }
-
-        // Wait up to ~2.0s for the connection and audio endpoint to come online
-        let mut connected = false;
-        for _ in 0..20 {
-            if is_device_connected(Some(radios[0]), target_address) {
-                connected = true;
-                break;
+        // Step 2: Initiate a proper, persistent A2DP Stereo connection via
+        // KSPROPERTY_ONESHOT_RECONNECT (same mechanism as Windows 11 Sound Settings).
+        // Do NOT call WinRT GetRfcommServicesWithCacheModeAsync(Uncached), which opens a bare
+        // ACL/SDP session without an audio profile and causes rapid connect/disconnect loops.
+        let ks_reconnected = match audio::trigger_bt_audio_oneshot(device_name, BtAudioAction::Reconnect) {
+            Ok(n) => n,
+            Err(e) => {
+                tracing::warn!("KSPROPERTY_ONESHOT_RECONNECT 调用异常: {}", e);
+                0
             }
-            thread::sleep(Duration::from_millis(100));
+        };
+
+        // Fallback: if no KS audio endpoint existed at all and we hadn't enabled services yet,
+        // try enabling A2DP Sink + Hands-Free once so Windows recreates the endpoint.
+        if ks_reconnected == 0 && enabled_count == 0 {
+            for &radio in &radios {
+                for guid in &[AUDIO_SINK_UUID, HANDSFREE_UUID] {
+                    let rc = unsafe {
+                        BluetoothSetServiceState(
+                            Some(radio),
+                            &info,
+                            guid,
+                            BLUETOOTH_SERVICE_ENABLE,
+                        )
+                    };
+                    if rc == 0 {
+                        enabled_count += 1;
+                    }
+                }
+            }
+            if enabled_count > 0 {
+                thread::sleep(Duration::from_millis(500));
+                let _ = audio::trigger_bt_audio_oneshot(device_name, BtAudioAction::Reconnect);
+            }
         }
 
-        close_radios(radios);
-
-        let mut audio_switched = false;
-        if set_default_audio {
-            // Audio endpoint can appear a moment after ACL connects
-            for _ in 0..6 {
-                if let Ok(true) = audio::set_default_playback_by_name(device_name) {
-                    audio_switched = true;
+        // Step 3: Wait up to ~4.5s for BOTH ACL connection AND an active audio render endpoint
+        // to stabilize (AirPods handoff from iPhone typically takes 1.5–3.5s).
+        let mut connected = false;
+        for _ in 0..36 {
+            let acl_up = is_device_connected(Some(radios[0]), target_address);
+            let ep_up = audio::is_active_playback_matching(device_name);
+            if acl_up && ep_up {
+                // Allow Windows 11 unified Bluetooth audio endpoint transitions to settle.
+                thread::sleep(Duration::from_millis(320));
+                connected = is_device_connected(Some(radios[0]), target_address);
+                if connected && audio::is_active_playback_matching(device_name) {
                     break;
                 }
-                thread::sleep(Duration::from_millis(120));
+            } else if acl_up {
+                connected = true;
+            }
+            thread::sleep(Duration::from_millis(125));
+        }
+
+        // If A2DP came up without its companion HFP capture node (observed to leave AirPods 4
+        // silent on Windows 11 until disconnect/reconnect), wake the unplugged HFP node while
+        // keeping the user's default recording microphone untouched.
+        if audio::is_active_playback_matching(device_name) {
+            if let Ok(woke) = audio::ensure_companion_capture_connected(device_name) {
+                if woke > 0 {
+                    thread::sleep(Duration::from_millis(350));
+                }
+            }
+        }
+
+        let final_connected = is_device_connected(Some(radios[0]), target_address);
+        let active_audio = audio::is_active_playback_matching(device_name);
+        close_radios(radios);
+
+        connected = final_connected || (connected && active_audio);
+
+        let mut audio_switched = false;
+        if set_default_audio && (active_audio || connected) {
+            for _ in 0..5 {
+                if let Ok(true) = audio::set_default_playback_by_name(device_name) {
+                    // Verify Windows kept AirPods as the default after endpoint state churn.
+                    thread::sleep(Duration::from_millis(180));
+                    if audio::is_default_playback_matching(device_name) {
+                        audio_switched = true;
+                        break;
+                    }
+                }
+                thread::sleep(Duration::from_millis(140));
+            }
+        }
+
+        // Nudge BthA2dp.sys into active AVDTP streaming with a brief shared-mode silent buffer.
+        if active_audio {
+            if let Err(e) = audio::prime_silent_audio_stream(device_name) {
+                tracing::debug!("静音预热 A2DP 流跳过: {}", e);
             }
         }
 
         let elapsed_ms = start.elapsed().as_millis() as u64;
-        let ok = connected || audio_switched;
-        let message = if connected && audio_switched {
+        let method = if enabled_count > 0 && ks_reconnected > 0 {
+            "service_enable_and_ks_reconnect"
+        } else if ks_reconnected > 0 {
+            "ks_oneshot_reconnect"
+        } else if enabled_count > 0 {
+            "bluetooth_set_service_state_enable"
+        } else {
+            "no_ks_endpoint_found"
+        };
+
+        let ok = connected && (active_audio || audio_switched);
+        let message = if ok && audio_switched {
             format!("已连接 {} 并设为 Windows 默认音频输出（{}ms）", device_name, elapsed_ms)
-        } else if connected {
+        } else if ok {
             format!("已连接 {}（{}ms）", device_name, elapsed_ms)
+        } else if connected && !active_audio {
+            format!(
+                "已建立 {} 的蓝牙链路，但音频通道未保持上线（可能被 iPhone 抢回或正在合盖），请稍后重试",
+                device_name
+            )
+        } else if ks_reconnected == 0 && enabled_count == 0 {
+            format!(
+                "未找到 {} 的可用音频端点，请先在 Windows 蓝牙设置中确认配对与音频服务正常",
+                device_name
+            )
         } else {
             format!(
-                "已发送连接请求（启用 {} 个音频服务），但未能在超时内确认 {} 上线；请确认耳机已开盖或佩戴",
-                enabled_count, device_name
+                "已向 {} 发送连接请求（{}），但未能稳定上线；请确认耳机已开盖/佩戴且未被 iPhone 锁定",
+                device_name, method
             )
         };
 
@@ -537,22 +706,9 @@ mod win_bt {
             connected,
             audio_switched,
             elapsed_ms,
-            method: "bluetooth_set_service_state_enable".to_string(),
+            method: method.to_string(),
             message,
         })
-    }
-
-    fn trigger_winrt_reconnect_wake(target_address: u64) {
-        use windows::Devices::Bluetooth::{BluetoothCacheMode, BluetoothDevice};
-        if let Ok(op) = BluetoothDevice::FromBluetoothAddressAsync(target_address) {
-            if let Ok(device) = op.get() {
-                if let Ok(rfcomm_op) =
-                    device.GetRfcommServicesWithCacheModeAsync(BluetoothCacheMode::Uncached)
-                {
-                    let _ = rfcomm_op.get();
-                }
-            }
-        }
     }
 }
 

@@ -64,6 +64,7 @@ pub struct AppService {
     config: RwLock<AppConfig>,
     state: RwLock<RuntimeState>,
     debouncer: Mutex<PopupDebouncer>,
+    bt_op_lock: Mutex<()>,
     bt: Arc<dyn BluetoothController>,
     aap: Arc<dyn AapTransport>,
     events: broadcast::Sender<AppEvent>,
@@ -82,6 +83,7 @@ impl AppService {
             config: RwLock::new(config),
             state: RwLock::new(RuntimeState::default()),
             debouncer: Mutex::new(PopupDebouncer::new()),
+            bt_op_lock: Mutex::new(()),
             bt,
             aap,
             events,
@@ -299,6 +301,24 @@ impl AppService {
     }
 
     pub fn connect(&self) -> SwitchResult {
+        let Ok(_guard) = self.bt_op_lock.try_lock() else {
+            return SwitchResult {
+                ok: false,
+                connected: self
+                    .state
+                    .read()
+                    .unwrap()
+                    .selected_device
+                    .as_ref()
+                    .map(|d| d.connected)
+                    .unwrap_or(false),
+                audio_switched: false,
+                elapsed_ms: 0,
+                method: "busy".to_string(),
+                message: "正在处理上一次蓝牙切换，请稍候".to_string(),
+            };
+        };
+
         self.refresh_bluetooth_state();
         let cfg = self.config();
         let target = self.state.read().unwrap().selected_device.clone();
@@ -335,6 +355,24 @@ impl AppService {
     }
 
     pub fn release(&self) -> SwitchResult {
+        let Ok(_guard) = self.bt_op_lock.try_lock() else {
+            return SwitchResult {
+                ok: false,
+                connected: self
+                    .state
+                    .read()
+                    .unwrap()
+                    .selected_device
+                    .as_ref()
+                    .map(|d| d.connected)
+                    .unwrap_or(false),
+                audio_switched: false,
+                elapsed_ms: 0,
+                method: "busy".to_string(),
+                message: "正在处理上一次蓝牙切换，请稍候".to_string(),
+            };
+        };
+
         self.refresh_bluetooth_state();
         let target = self.state.read().unwrap().selected_device.clone();
 

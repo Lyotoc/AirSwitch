@@ -397,7 +397,8 @@
     gap: 7px;
     transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease, opacity 0.15s;
   }
-  .btn-hero:active { transform: scale(0.982); }
+  .btn-hero:active:not(:disabled) { transform: scale(0.982); }
+  .btn-hero:disabled { opacity: 0.68; cursor: wait; }
   .btn-hero.connect {
     background: var(--accent-grad);
     color: #FFFFFF;
@@ -1433,7 +1434,28 @@
     });
   }
 
-  window.__onToast = function(msg) { showHud(msg); };
+  let btBusy = false;
+  let btBusyTimer = null;
+
+  function setBtBusy(flag, label) {
+    btBusy = flag;
+    clearTimeout(btBusyTimer);
+    const btnPrimary = document.getElementById('btnPrimary');
+    const btnSecondaryRelease = document.getElementById('btnSecondaryRelease');
+    btnPrimary.disabled = flag;
+    btnSecondaryRelease.disabled = flag;
+    if (flag) {
+      if (label) btnPrimary.textContent = label;
+      btBusyTimer = setTimeout(() => setBtBusy(false), 7000);
+    } else {
+      btnPrimary.textContent = btnPrimary.dataset.action === 'release' ? '释放给 iPhone' : '连接到此电脑';
+    }
+  }
+
+  window.__onToast = function(msg) {
+    setBtBusy(false);
+    showHud(msg);
+  };
 
   window.__updateAppState = function(payload) {
     currentPayload = payload;
@@ -1476,12 +1498,12 @@
     const btnPrimary = document.getElementById('btnPrimary');
     const btnSecondaryRelease = document.getElementById('btnSecondaryRelease');
     if (snap.connected) {
-      btnPrimary.textContent = '释放给 iPhone';
+      if (!btBusy) btnPrimary.textContent = '释放给 iPhone';
       btnPrimary.className = 'btn-hero release';
       btnPrimary.dataset.action = 'release';
       btnSecondaryRelease.style.display = 'none';
     } else {
-      btnPrimary.textContent = '连接到此电脑';
+      if (!btBusy) btnPrimary.textContent = '连接到此电脑';
       btnPrimary.className = 'btn-hero connect';
       btnPrimary.dataset.action = 'connect';
       btnSecondaryRelease.style.display = 'inline-block';
@@ -1597,9 +1619,16 @@
   }
 
   document.getElementById('btnPrimary').addEventListener('click', (e) => {
-    post(e.currentTarget.dataset.action || 'connect');
+    if (btBusy) return;
+    const action = e.currentTarget.dataset.action || 'connect';
+    setBtBusy(true, action === 'release' ? '正在释放…' : '正在连接…');
+    post(action);
   });
-  document.getElementById('btnSecondaryRelease').addEventListener('click', () => post('release'));
+  document.getElementById('btnSecondaryRelease').addEventListener('click', () => {
+    if (btBusy) return;
+    setBtBusy(true, '正在释放…');
+    post('release');
+  });
   document.getElementById('btnRefresh').addEventListener('click', (e) => {
     const btn = e.currentTarget;
     btn.classList.remove('spinning');
