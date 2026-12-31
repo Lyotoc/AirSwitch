@@ -70,8 +70,8 @@ impl WindowsAapTransport {
     fn try_send_l2cap_frames(bt_address: u64, frames: &[&[u8]]) -> Result<(), AapTransportError> {
         use std::mem::{size_of, zeroed};
         use windows::Win32::Networking::WinSock::{
-            closesocket, connect, send, socket, WSACleanup, WSAGetLastError, WSAStartup,
-            SOCKADDR, SOCKET_ERROR, SOCK_STREAM, WSADATA,
+            closesocket, connect, send, socket, WSACleanup, WSAGetLastError, WSAStartup, SOCKADDR,
+            SOCKET_ERROR, SOCK_STREAM, WSADATA,
         };
 
         // Windows Bluetooth Winsock constants (from ws2bth.h)
@@ -156,7 +156,11 @@ impl WindowsAapTransport {
             }
 
             for frame in frames {
-                let sent = send(sock, frame, windows::Win32::Networking::WinSock::SEND_RECV_FLAGS(0));
+                let sent = send(
+                    sock,
+                    frame,
+                    windows::Win32::Networking::WinSock::SEND_RECV_FLAGS(0),
+                );
                 if sent == SOCKET_ERROR {
                     let code = WSAGetLastError().0;
                     let _ = closesocket(sock);
@@ -385,9 +389,7 @@ impl AapTransport for WindowsAapTransport {
             },
             Err((_code, reason)) => AapStatus {
                 state: AapChannelState::UnavailableOnWindows,
-                supported_by_model: model
-                    .map(|m| m.capabilities().supports_anc)
-                    .unwrap_or(true),
+                supported_by_model: model.map(|m| m.capabilities().supports_anc).unwrap_or(true),
                 can_control_on_host: false,
                 reason,
                 psm: AAP_L2CAP_PSM,
@@ -416,8 +418,8 @@ impl AapTransport for WindowsAapTransport {
         }
         let addr = bt_address.ok_or(AapTransportError::DeviceDisconnected)?;
 
-        let cmd = encode_listening_mode_frame(mode)
-            .map_err(|e| AapTransportError::Io(e.to_string()))?;
+        let cmd =
+            encode_listening_mode_frame(mode).map_err(|e| AapTransportError::Io(e.to_string()))?;
 
         Self::try_send_l2cap_frames(
             addr,
@@ -470,7 +472,9 @@ impl AapTransport for MockAapTransport {
         if !connected {
             return AapStatus {
                 state: AapChannelState::Disconnected,
-                supported_by_model: model.map(|m| m.capabilities().supports_anc).unwrap_or(false),
+                supported_by_model: model
+                    .map(|m| m.capabilities().supports_anc)
+                    .unwrap_or(false),
                 can_control_on_host: false,
                 reason: "设备未连接".to_string(),
                 psm: AAP_L2CAP_PSM,
@@ -519,8 +523,8 @@ impl AapTransport for MockAapTransport {
                 detail: "模拟 Windows 驱动不支持用户态 L2CAP".to_string(),
             });
         }
-        let frame = encode_listening_mode_frame(mode)
-            .map_err(|e| AapTransportError::Io(e.to_string()))?;
+        let frame =
+            encode_listening_mode_frame(mode).map_err(|e| AapTransportError::Io(e.to_string()))?;
         if let Ok(mut guard) = self.sent_frames.lock() {
             guard.push(frame.to_vec());
         }

@@ -29,6 +29,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64",
  "chrono",
  "directories",
  "http-body-util",
@@ -44,6 +45,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tray-icon",
+ "webview2-com",
  "windows",
  "wry",
 ]

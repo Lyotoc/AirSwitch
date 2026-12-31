@@ -25,8 +25,8 @@ mod win_impl {
         DEVICE_STATE_ACTIVE, DEVICE_STATE_UNPLUGGED,
     };
     use windows::Win32::Media::KernelStreaming::{
-        IKsControl, KSIDENTIFIER, KSIDENTIFIER_0, KSIDENTIFIER_0_0, KSPROPERTY_ONESHOT_DISCONNECT,
-        KSPROPERTY_ONESHOT_RECONNECT, KSPROPERTY_TYPE_GET, KSPROPSETID_BtAudio,
+        IKsControl, KSPROPSETID_BtAudio, KSIDENTIFIER, KSIDENTIFIER_0, KSIDENTIFIER_0_0,
+        KSPROPERTY_ONESHOT_DISCONNECT, KSPROPERTY_ONESHOT_RECONNECT, KSPROPERTY_TYPE_GET,
     };
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
@@ -325,12 +325,7 @@ mod win_impl {
                             }
                         }
                         Err(e) => {
-                            tracing::warn!(
-                                "KS {:?} 失败 '{}': {}",
-                                action,
-                                cand.friendly_name,
-                                e
-                            );
+                            tracing::warn!("KS {:?} 失败 '{}': {}", action, cand.friendly_name, e);
                         }
                     }
                 }
@@ -374,8 +369,12 @@ mod win_impl {
         unsafe {
             let enumerator: IMMDeviceEnumerator =
                 CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-            let candidates =
-                enumerate_matching_endpoints(&enumerator, device_name, eRender, DEVICE_STATE_ACTIVE)?;
+            let candidates = enumerate_matching_endpoints(
+                &enumerator,
+                device_name,
+                eRender,
+                DEVICE_STATE_ACTIVE,
+            )?;
             let Some(best) = candidates.first() else {
                 return Ok(());
             };
@@ -432,7 +431,8 @@ mod win_impl {
                 None => return false,
             };
             let needle = device_name.trim().to_ascii_lowercase();
-            friendly.contains(&needle) || (needle.contains("airpods") && friendly.contains("airpods"))
+            friendly.contains(&needle)
+                || (needle.contains("airpods") && friendly.contains("airpods"))
         }
     }
 
@@ -441,8 +441,12 @@ mod win_impl {
         unsafe {
             let enumerator: IMMDeviceEnumerator =
                 CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-            let candidates =
-                enumerate_matching_endpoints(&enumerator, device_name, eRender, DEVICE_STATE_ACTIVE)?;
+            let candidates = enumerate_matching_endpoints(
+                &enumerator,
+                device_name,
+                eRender,
+                DEVICE_STATE_ACTIVE,
+            )?;
             let Some(best) = candidates.first() else {
                 return Ok(false);
             };

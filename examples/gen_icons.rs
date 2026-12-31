@@ -16,7 +16,11 @@ fn main() -> anyhow::Result<()> {
         let dir = Path::new(&preview_dir);
         fs::create_dir_all(dir)?;
 
-        write_tga(dir.join("app_icon_256.tga"), &render_app_icon_rgba(256), 256)?;
+        write_tga(
+            dir.join("app_icon_256.tga"),
+            &render_app_icon_rgba(256),
+            256,
+        )?;
         write_tga(
             dir.join("tray_dark_connected.tga"),
             &render_tray_icon_rgba(128, true, Some(90), false),
@@ -47,7 +51,7 @@ fn write_tga(path: impl AsRef<Path>, rgba: &[u8], size: u32) -> anyhow::Result<(
 
     let mut data = Vec::with_capacity(18 + rgba.len());
     data.extend_from_slice(&header);
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         data.push(px[2]);
         data.push(px[1]);
         data.push(px[0]);

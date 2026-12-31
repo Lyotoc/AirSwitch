@@ -78,9 +78,7 @@ impl AppConfig {
     /// Default config path: `%APPDATA%\AirSwitch\config.json` on Windows.
     pub fn default_path() -> PathBuf {
         if let Ok(appdata) = std::env::var("APPDATA") {
-            return PathBuf::from(appdata)
-                .join("AirSwitch")
-                .join("config.json");
+            return PathBuf::from(appdata).join("AirSwitch").join("config.json");
         }
         if let Some(proj) = directories::ProjectDirs::from("com", "AirSwitch", "AirSwitch") {
             return proj.config_dir().join("config.json");
@@ -109,17 +107,14 @@ impl AppConfig {
             fs::create_dir_all(parent)
                 .with_context(|| format!("failed to create config dir {}", parent.display()))?;
         }
-        let json = serde_json::to_string_pretty(self)?;
-        let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, &json)
-            .with_context(|| format!("failed to write temp config {}", tmp.display()))?;
-        fs::rename(&tmp, path)
-            .or_else(|_| {
-                // Fallback on Windows if target exists and atomic rename fails
-                fs::write(path, &json)?;
-                let _ = fs::remove_file(&tmp);
-                Ok::<(), std::io::Error>(())
-            })
+        let directory = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let mut tmp = tempfile::NamedTempFile::new_in(directory)?;
+        serde_json::to_writer_pretty(&mut tmp, self)?;
+        tmp.as_file().sync_all()?;
+        tmp.persist(path)
             .with_context(|| format!("failed to persist config to {}", path.display()))?;
         Ok(())
     }
@@ -134,12 +129,7 @@ impl AppConfig {
         if self.http_bind_host.trim().is_empty() {
             self.http_bind_host = "0.0.0.0".to_string();
         }
-        if self.popup_auto_hide_secs < 2 {
-            self.popup_auto_hide_secs = 2;
-        }
-        if self.popup_auto_hide_secs > 60 {
-            self.popup_auto_hide_secs = 60;
-        }
+        self.popup_auto_hide_secs = self.popup_auto_hide_secs.clamp(2, 60);
         if self.popup_cooldown_secs < 1 {
             self.popup_cooldown_secs = 1;
         }

@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
@@ -11,13 +12,27 @@ use crate::aap::transport::{AapTransport, AapTransportError};
 use crate::bluetooth::controller::{BluetoothController, SwitchResult};
 use crate::config::AppConfig;
 use crate::model::{
-    AapStatus, AirPodsModel, BleProximityReading, CaseBattery, DeviceStatusSnapshot, ListeningMode,
-    LogEntry, PairedDeviceInfo, PodBattery, parse_bt_address,
+    parse_bt_address, AapStatus, AirPodsModel, BleProximityReading, CaseBattery,
+    DeviceStatusSnapshot, ListeningMode, LogEntry, PairedDeviceInfo, PodBattery,
 };
 use crate::popup_debounce::{PopupDebouncer, PopupDecision, PopupTriggerReason};
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_LOGS: usize = 80;
+
+/// Everything the proximity card needs. Never clone the dashboard's logs, token
+/// or paired addresses into the transparent WebView.
+#[derive(Debug, serde::Serialize)]
+pub struct PopupState {
+    pub device_name: String,
+    pub paired: bool,
+    pub connected: bool,
+    pub left: PodBattery,
+    pub right: PodBattery,
+    pub case: CaseBattery,
+    pub theme: String,
+    pub popup_auto_hide_secs: u64,
+}
 
 #[derive(Debug, Clone)]
 pub enum AppEvent {
@@ -36,6 +51,8 @@ struct RuntimeState {
     selected_device: Option<PairedDeviceInfo>,
     is_default_audio_output: bool,
     latest_ble: Option<BleProximityReading>,
+    displayed_rssi: Option<i16>,
+    debouncer: PopupDebouncer,
     listening_mode: ListeningMode,
     aap_status: AapStatus,
     ble_watcher_running: bool,
@@ -50,6 +67,8 @@ impl Default for RuntimeState {
             selected_device: None,
             is_default_audio_output: false,
             latest_ble: None,
+            displayed_rssi: None,
+            debouncer: PopupDebouncer::new(),
             listening_mode: ListeningMode::Unknown,
             aap_status: AapStatus::default(),
             ble_watcher_running: false,
@@ -59,15 +78,24 @@ impl Default for RuntimeState {
     }
 }
 
+impl RuntimeState {
+    fn forget_reading(&mut self) {
+        self.latest_ble = None;
+        self.displayed_rssi = None;
+        self.debouncer.reset();
+        self.listening_mode = ListeningMode::Unknown;
+    }
+}
+
 pub struct AppService {
     config_path: PathBuf,
     config: RwLock<AppConfig>,
     state: RwLock<RuntimeState>,
-    debouncer: Mutex<PopupDebouncer>,
     bt_op_lock: Mutex<()>,
     bt: Arc<dyn BluetoothController>,
     aap: Arc<dyn AapTransport>,
     events: broadcast::Sender<AppEvent>,
+    ui_revision: AtomicU64,
 }
 
 impl AppService {
@@ -82,11 +110,11 @@ impl AppService {
             config_path,
             config: RwLock::new(config),
             state: RwLock::new(RuntimeState::default()),
-            debouncer: Mutex::new(PopupDebouncer::new()),
             bt_op_lock: Mutex::new(()),
             bt,
             aap,
             events,
+            ui_revision: AtomicU64::new(0),
         });
         svc.refresh_bluetooth_state();
         svc
@@ -104,14 +132,40 @@ impl AppService {
         &self.config_path
     }
 
-    pub fn set_ble_watcher_running(&self, running: bool) {
-        self.state.write().unwrap().ble_watcher_running = running;
+    /// Monotonic revision of state that is worth repainting in the UI.
+    /// BLE advertisements can arrive many times per second, so callers should
+    /// use this instead of assuming every packet needs a WebView update.
+    pub fn ui_revision(&self) -> u64 {
+        self.ui_revision.load(Ordering::Relaxed)
+    }
+
+    fn emit_state_updated(&self) {
+        self.ui_revision.fetch_add(1, Ordering::Relaxed);
         let _ = self.events.send(AppEvent::StateUpdated);
     }
 
+    pub fn set_ble_watcher_running(&self, running: bool) {
+        let changed = {
+            let mut state = self.state.write().unwrap();
+            let changed = state.ble_watcher_running != running;
+            state.ble_watcher_running = running;
+            changed
+        };
+        if changed {
+            self.emit_state_updated();
+        }
+    }
+
     pub fn set_http_running(&self, running: bool) {
-        self.state.write().unwrap().http_running = running;
-        let _ = self.events.send(AppEvent::StateUpdated);
+        let changed = {
+            let mut state = self.state.write().unwrap();
+            let changed = state.http_running != running;
+            state.http_running = running;
+            changed
+        };
+        if changed {
+            self.emit_state_updated();
+        }
     }
 
     pub fn push_log(&self, level: &str, message: impl Into<String>) {
@@ -125,38 +179,49 @@ impl AppService {
             level: level.to_string(),
             message: msg,
         });
+        drop(st);
+        self.emit_state_updated();
     }
 
     /// Update config, persist to disk, and emit hot-reload notifications.
     pub fn update_config(&self, mut new_cfg: AppConfig) -> Result<AppConfig> {
         new_cfg.sanitize();
         let old_cfg = self.config();
+        let hotkeys_changed = old_cfg.hotkey_toggle != new_cfg.hotkey_toggle
+            || old_cfg.hotkey_release != new_cfg.hotkey_release;
+        if hotkeys_changed {
+            use crate::hotkey::HotkeySpec;
+            let toggle = HotkeySpec::parse(&new_cfg.hotkey_toggle)?;
+            let release = HotkeySpec::parse(&new_cfg.hotkey_release)?;
+            anyhow::ensure!(toggle != release, "两个快捷键不能相同");
+        }
         new_cfg.save(&self.config_path)?;
 
         let http_restart_needed = old_cfg.http_enabled != new_cfg.http_enabled
             || old_cfg.http_port != new_cfg.http_port
             || old_cfg.http_bind_host != new_cfg.http_bind_host;
-        let hotkeys_changed = old_cfg.hotkey_toggle != new_cfg.hotkey_toggle
-            || old_cfg.hotkey_release != new_cfg.hotkey_release;
-
         *self.config.write().unwrap() = new_cfg.clone();
         // If user changed BLE model filter, clear stale reading from a non-matching nearby device
         if old_cfg.ble_model_filter != new_cfg.ble_model_filter {
             let mut st = self.state.write().unwrap();
             if let Some(ble) = &st.latest_ble {
                 if !matches_ble_model_filter(ble.model, &new_cfg.ble_model_filter) {
-                    st.latest_ble = None;
+                    st.forget_reading();
                 }
             }
         }
-        self.refresh_bluetooth_state();
-        self.push_log("INFO", "配置已保存并热生效");
+        if old_cfg.target_device_address != new_cfg.target_device_address
+            || old_cfg.target_device_name_filter != new_cfg.target_device_name_filter
+            || old_cfg.ble_model_filter != new_cfg.ble_model_filter
+        {
+            let _ = self.refresh_bluetooth_state_inner();
+        }
+        self.push_log("INFO", "配置已保存");
 
         let _ = self.events.send(AppEvent::ConfigChanged {
             http_restart_needed,
             hotkeys_changed,
         });
-        let _ = self.events.send(AppEvent::StateUpdated);
         Ok(new_cfg)
     }
 
@@ -170,12 +235,18 @@ impl AppService {
 
     /// Refresh paired devices, active target AirPods selection, default audio status, and AAP probe.
     pub fn refresh_bluetooth_state(&self) {
+        if self.refresh_bluetooth_state_inner() {
+            self.emit_state_updated();
+        }
+    }
+
+    fn refresh_bluetooth_state_inner(&self) -> bool {
         let cfg = self.config();
         let devices = match self.bt.list_paired_devices() {
             Ok(d) => d,
             Err(e) => {
                 self.push_log("WARN", format!("枚举蓝牙设备失败: {}", e));
-                return;
+                return false;
             }
         };
 
@@ -185,112 +256,139 @@ impl AppService {
             .map(|d| self.bt.is_default_audio_output(&d.name))
             .unwrap_or(false);
 
-        let ble_model = self.state.read().unwrap().latest_ble.as_ref().map(|b| b.model);
-        let model = selected
-            .as_ref()
-            .and_then(|d| d.hardware_model)
-            .or(ble_model);
+        let hardware = selected.as_ref().and_then(|d| d.hardware_model);
+        let model = {
+            let st = self.state.read().unwrap();
+            let same_target = st.selected_device.as_ref().map(|d| d.address)
+                == selected.as_ref().map(|d| d.address);
+            hardware.or_else(|| {
+                st.latest_ble
+                    .as_ref()
+                    .filter(|_| same_target)
+                    .map(|b| b.model)
+            })
+        };
         let aap_status = self.aap.probe_channel(
             selected.as_ref().map(|d| d.address),
             selected.as_ref().map(|d| d.connected).unwrap_or(false),
             model,
         );
 
-        {
-            let mut st = self.state.write().unwrap();
-            st.paired_devices = devices;
-            st.selected_device = selected;
-            st.is_default_audio_output = is_default_audio;
-            st.aap_status = aap_status;
+        let mut st = self.state.write().unwrap();
+        let changed_target =
+            st.selected_device.as_ref().map(|d| d.address) != selected.as_ref().map(|d| d.address);
+        let mismatch = cfg.ble_model_filter.eq_ignore_ascii_case("auto")
+            && hardware
+                .zip(st.latest_ble.as_ref())
+                .is_some_and(|(model, ble)| model != ble.model);
+        let changed = mismatch
+            || st.paired_devices != devices
+            || st.selected_device != selected
+            || st.is_default_audio_output != is_default_audio
+            || st.aap_status != aap_status;
+        if changed_target || mismatch {
+            st.forget_reading();
         }
-        let _ = self.events.send(AppEvent::StateUpdated);
+        if !aap_status.can_control_on_host {
+            st.listening_mode = ListeningMode::Unknown;
+        }
+        st.paired_devices = devices;
+        st.selected_device = selected;
+        st.is_default_audio_output = is_default_audio;
+        st.aap_status = aap_status;
+        changed
     }
 
     /// Ingest a decoded Apple BLE Proximity Pairing packet and evaluate popup debouncer.
     pub fn handle_ble_reading(&self, reading: BleProximityReading) -> PopupDecision {
-        let cfg = self.config();
-
-        // Anti-crosstalk guard 1: respect explicit BLE model lock if configured.
-        if !matches_ble_model_filter(reading.model, &cfg.ble_model_filter) {
+        let config = self.config.read().unwrap();
+        let filter = config.ble_model_filter.trim();
+        let automatic = filter.is_empty() || filter.eq_ignore_ascii_case("auto");
+        if !automatic && !matches_ble_model_filter(reading.model, filter) {
             return PopupDecision::Suppress {
                 reason: "model_filtered",
             };
         }
 
-        // Anti-crosstalk guard 2: when in "auto" mode and Windows Bluetooth PnP has
-        // authoritatively identified the paired AirPods hardware model (e.g. PID 0x201B -> AirPods 4 ANC),
-        // ignore BLE advertisements from other nearby AirPods models (e.g. colleague's AirPods 3 / Pro 2).
-        if cfg.ble_model_filter.eq_ignore_ascii_case("auto") || cfg.ble_model_filter.is_empty() {
-            let hw_model = self
-                .state
-                .read()
-                .unwrap()
+        // Evaluate the source, debounce and commit the reading against the same
+        // selection. A repeated advertisement needs no allocations or I/O here.
+        let mut st = self.state.write().unwrap();
+        let hw = st.selected_device.as_ref().and_then(|d| d.hardware_model);
+        if automatic && hw.is_some_and(|model| model != reading.model) {
+            return PopupDecision::Suppress {
+                reason: "pnp_model_mismatch",
+            };
+        }
+        if let Some(prev) = &st.latest_ble {
+            if prev.model != reading.model
+                && reading.rssi.saturating_add(8) < prev.rssi
+                && (0..=12).contains(
+                    &reading
+                        .observed_at
+                        .signed_duration_since(prev.observed_at)
+                        .num_seconds(),
+                )
+            {
+                return PopupDecision::Suppress {
+                    reason: "weaker_nearby_device",
+                };
+            }
+        }
+        let decision = st.debouncer.evaluate(
+            &reading,
+            config.popup_enabled,
+            config.popup_min_rssi,
+            config.popup_cooldown_secs,
+        );
+        let previous = st.latest_ble.as_ref();
+        let model = reading.model;
+        let model_changed = hw.is_none() && previous.is_none_or(|prev| prev.model != model);
+        let changed = previous.is_none_or(|prev| ble_ui_changed(prev, &reading))
+            || st.displayed_rssi.is_none_or(|rssi| {
+                rssi.abs_diff(reading.rssi) >= 3 || (rssi == -127) != (reading.rssi == -127)
+            });
+        if changed {
+            st.displayed_rssi = Some(reading.rssi);
+        }
+        st.latest_ble = Some(reading);
+        drop(st);
+        drop(config);
+
+        // The periodic and explicit Bluetooth refreshes always probe the
+        // channel, including after connection/selection changes. Only a newly
+        // identified model can change its inputs on the advertisement path.
+        if model_changed {
+            self.probe_detected_model(model);
+        }
+        if let PopupDecision::Show { reason } = decision {
+            self.push_log(
+                "INFO",
+                format!("检测到靠近开盖事件 ({:?})，触发仿 Apple 弹窗", reason),
+            );
+            let _ = self.events.send(AppEvent::ShowPopup { reason });
+        } else if changed {
+            self.emit_state_updated();
+        }
+        decision
+    }
+
+    fn probe_detected_model(&self, model: AirPodsModel) {
+        let target = |state: &RuntimeState| {
+            state
                 .selected_device
                 .as_ref()
-                .and_then(|d| d.hardware_model);
-            if let Some(expected_model) = hw_model {
-                if reading.model != expected_model {
-                    return PopupDecision::Suppress {
-                        reason: "pnp_model_mismatch",
-                    };
-                }
-            }
-        }
-
-        // Anti-crosstalk guard 3: ignore distant neighbor broadcasts that are much weaker
-        // than a recently observed closer AirPods.
-        {
-            let st = self.state.read().unwrap();
-            if let Some(prev) = &st.latest_ble {
-                let age = reading
-                    .observed_at
-                    .signed_duration_since(prev.observed_at)
-                    .num_seconds();
-                if age >= 0
-                    && age <= 12
-                    && prev.model != reading.model
-                    && reading.rssi + 8 < prev.rssi
-                {
-                    return PopupDecision::Suppress {
-                        reason: "weaker_nearby_device",
-                    };
-                }
-            }
-        }
-
-        let decision = {
-            let mut debouncer = self.debouncer.lock().unwrap();
-            debouncer.evaluate(
-                &reading,
-                cfg.popup_enabled,
-                cfg.popup_min_rssi,
-                cfg.popup_cooldown_secs,
-            )
+                .map(|d| (d.address, d.connected))
         };
-
-        let (bt_addr, connected, hw_model) = {
-            let st = self.state.read().unwrap();
-            (
-                st.selected_device.as_ref().map(|d| d.address),
-                st.selected_device.as_ref().map(|d| d.connected).unwrap_or(false),
-                st.selected_device.as_ref().and_then(|d| d.hardware_model),
-            )
-        };
-        let effective_model = hw_model.unwrap_or(reading.model);
-        let aap_status = self.aap.probe_channel(bt_addr, connected, Some(effective_model));
-
-        {
-            let mut st = self.state.write().unwrap();
-            st.latest_ble = Some(reading);
-            st.aap_status = aap_status;
+        let device = target(&self.state.read().unwrap());
+        let status = self.aap.probe_channel(
+            device.map(|d| d.0),
+            device.is_some_and(|d| d.1),
+            Some(model),
+        );
+        let mut state = self.state.write().unwrap();
+        if target(&state) == device && state.latest_ble.as_ref().is_some_and(|b| b.model == model) {
+            state.aap_status = status;
         }
-
-        if let PopupDecision::Show { reason } = decision {
-            self.push_log("INFO", format!("检测到靠近开盖事件 ({:?})，触发仿 Apple 弹窗", reason));
-            let _ = self.events.send(AppEvent::ShowPopup { reason });
-        }
-        let _ = self.events.send(AppEvent::StateUpdated);
-        decision
     }
 
     pub fn trigger_preview_popup(&self) {
@@ -301,137 +399,85 @@ impl AppService {
     }
 
     pub fn connect(&self) -> SwitchResult {
-        let Ok(_guard) = self.bt_op_lock.try_lock() else {
-            return SwitchResult {
-                ok: false,
-                connected: self
-                    .state
-                    .read()
-                    .unwrap()
-                    .selected_device
-                    .as_ref()
-                    .map(|d| d.connected)
-                    .unwrap_or(false),
-                audio_switched: false,
-                elapsed_ms: 0,
-                method: "busy".to_string(),
-                message: "正在处理上一次蓝牙切换，请稍候".to_string(),
-            };
-        };
-
-        self.refresh_bluetooth_state();
-        let cfg = self.config();
-        let target = self.state.read().unwrap().selected_device.clone();
-
-        let Some(dev) = target else {
-            let msg = "未找到已配对的 AirPods，请先在 Windows 蓝牙设置中配对或在设置页指定目标设备".to_string();
-            self.push_log("WARN", &msg);
-            return SwitchResult {
-                ok: false,
-                connected: false,
-                audio_switched: false,
-                elapsed_ms: 0,
-                method: "none".to_string(),
-                message: msg,
-            };
-        };
-
-        let start = Instant::now();
-        let res = match self.bt.connect(dev.address, &dev.name, cfg.set_default_audio_on_connect) {
-            Ok(r) => r,
-            Err(e) => SwitchResult {
-                ok: false,
-                connected: false,
-                audio_switched: false,
-                elapsed_ms: start.elapsed().as_millis() as u64,
-                method: "error".to_string(),
-                message: format!("连接 {} 失败: {}", dev.name, e),
-            },
-        };
-
-        self.push_log(if res.ok { "INFO" } else { "WARN" }, &res.message);
-        self.refresh_bluetooth_state();
-        res
+        self.switch_connection(Some(true))
     }
 
     pub fn release(&self) -> SwitchResult {
+        self.switch_connection(Some(false))
+    }
+
+    pub fn toggle_connection(&self) -> SwitchResult {
+        self.switch_connection(None)
+    }
+
+    // Decide a toggle after acquiring the same lock as explicit switches.
+    fn switch_connection(&self, desired: Option<bool>) -> SwitchResult {
+        let failure = |connected, method: &str, message: String, elapsed_ms| SwitchResult {
+            ok: false,
+            connected,
+            audio_switched: false,
+            elapsed_ms,
+            method: method.into(),
+            message,
+        };
         let Ok(_guard) = self.bt_op_lock.try_lock() else {
-            return SwitchResult {
-                ok: false,
-                connected: self
-                    .state
-                    .read()
-                    .unwrap()
-                    .selected_device
-                    .as_ref()
-                    .map(|d| d.connected)
-                    .unwrap_or(false),
-                audio_switched: false,
-                elapsed_ms: 0,
-                method: "busy".to_string(),
-                message: "正在处理上一次蓝牙切换，请稍候".to_string(),
-            };
+            let connected = self
+                .state
+                .read()
+                .unwrap()
+                .selected_device
+                .as_ref()
+                .is_some_and(|d| d.connected);
+            return failure(
+                connected,
+                "busy",
+                "正在处理上一次蓝牙切换，请稍候".into(),
+                0,
+            );
         };
 
         self.refresh_bluetooth_state();
         let target = self.state.read().unwrap().selected_device.clone();
-
         let Some(dev) = target else {
-            let msg = "未找到已配对的 AirPods，无法执行释放".to_string();
-            self.push_log("WARN", &msg);
-            return SwitchResult {
-                ok: false,
-                connected: false,
-                audio_switched: false,
-                elapsed_ms: 0,
-                method: "none".to_string(),
-                message: msg,
-            };
+            let msg = "未找到已配对的 AirPods，请先在 Windows 蓝牙设置中配对或在设置页指定目标设备";
+            self.push_log("WARN", msg);
+            return failure(false, "none", msg.into(), 0);
         };
-
+        let connect = desired.unwrap_or(!dev.connected);
         let start = Instant::now();
-        let res = match self.bt.release(dev.address, &dev.name) {
-            Ok(r) => r,
-            Err(e) => SwitchResult {
-                ok: false,
-                connected: true,
-                audio_switched: false,
-                elapsed_ms: start.elapsed().as_millis() as u64,
-                method: "error".to_string(),
-                message: format!("释放 {} 失败: {}", dev.name, e),
-            },
-        };
-
-        self.push_log(if res.ok { "INFO" } else { "WARN" }, &res.message);
-        self.refresh_bluetooth_state();
-        res
-    }
-
-    pub fn toggle_connection(&self) -> SwitchResult {
-        self.refresh_bluetooth_state();
-        let connected = self
-            .state
-            .read()
-            .unwrap()
-            .selected_device
-            .as_ref()
-            .map(|d| d.connected)
-            .unwrap_or(false);
-
-        if connected {
-            self.release()
+        let result = if connect {
+            let set_output = self.config.read().unwrap().set_default_audio_on_connect;
+            self.bt.connect(dev.address, &dev.name, set_output)
         } else {
-            self.connect()
-        }
+            self.bt.release(dev.address, &dev.name)
+        };
+        let result = result.unwrap_or_else(|error| {
+            let action = if connect { "连接" } else { "释放" };
+            failure(
+                dev.connected,
+                "error",
+                format!("{action} {} 失败: {error}", dev.name),
+                start.elapsed().as_millis() as u64,
+            )
+        });
+        let _ = self.refresh_bluetooth_state_inner();
+        self.push_log(if result.ok { "INFO" } else { "WARN" }, &result.message);
+        result
     }
 
-    pub fn set_listening_mode(&self, mode: ListeningMode) -> Result<ListeningMode, AapTransportError> {
+    pub fn set_listening_mode(
+        &self,
+        mode: ListeningMode,
+    ) -> Result<ListeningMode, AapTransportError> {
         self.refresh_bluetooth_state();
         let (addr, connected, model) = {
             let st = self.state.read().unwrap();
             (
                 st.selected_device.as_ref().map(|d| d.address),
-                st.selected_device.as_ref().map(|d| d.connected).unwrap_or(false),
+                st.selected_device
+                    .as_ref()
+                    .map(|d| d.connected)
+                    .unwrap_or(false),
                 st.selected_device
                     .as_ref()
                     .and_then(|d| d.hardware_model)
@@ -445,15 +491,36 @@ impl AppService {
                     let mut st = self.state.write().unwrap();
                     st.listening_mode = applied;
                 }
-                self.push_log("INFO", format!("已切换降噪模式为: {}", applied.display_zh()));
-                let _ = self.events.send(AppEvent::StateUpdated);
+                self.push_log(
+                    "INFO",
+                    format!("已切换降噪模式为: {}", applied.display_zh()),
+                );
                 Ok(applied)
             }
             Err(err) => {
                 self.push_log("WARN", format!("切换降噪模式失败: {}", err));
-                let _ = self.events.send(AppEvent::StateUpdated);
                 Err(err)
             }
+        }
+    }
+
+    pub fn popup_state(&self) -> PopupState {
+        let cfg = self.config.read().unwrap();
+        let state = self.state.read().unwrap();
+        let device = state.selected_device.as_ref();
+        let ble = state.latest_ble.as_ref();
+        PopupState {
+            device_name: device
+                .map(|d| d.name.clone())
+                .or_else(|| ble.map(|b| b.model.display_name()))
+                .unwrap_or_else(|| "AirPods".into()),
+            paired: device.is_some(),
+            connected: device.is_some_and(|d| d.connected),
+            left: ble.map(|b| b.left.clone()).unwrap_or_default(),
+            right: ble.map(|b| b.right.clone()).unwrap_or_default(),
+            case: ble.map(|b| b.case.clone()).unwrap_or_default(),
+            theme: cfg.theme.clone(),
+            popup_auto_hide_secs: cfg.popup_auto_hide_secs,
         }
     }
 
@@ -551,6 +618,15 @@ fn pick_target_device(devices: &[PairedDeviceInfo], cfg: &AppConfig) -> Option<P
     devices.iter().find(|d| d.is_likely_airpods).cloned()
 }
 
+fn ble_ui_changed(previous: &BleProximityReading, current: &BleProximityReading) -> bool {
+    previous.model != current.model
+        || previous.left != current.left
+        || previous.right != current.right
+        || previous.case != current.case
+        || previous.is_flipped != current.is_flipped
+        || previous.both_in_case != current.both_in_case
+}
+
 fn matches_ble_model_filter(model: AirPodsModel, filter: &str) -> bool {
     match filter.trim().to_ascii_lowercase().as_str() {
         "" | "auto" | "all" => true,
@@ -561,9 +637,14 @@ fn matches_ble_model_filter(model: AirPodsModel, filter: &str) -> bool {
         "airpods_pro" => model == AirPodsModel::AirPodsPro,
         "airpods_pro_2" => matches!(
             model,
-            AirPodsModel::AirPodsPro2Lightning | AirPodsModel::AirPodsPro2UsbC | AirPodsModel::AirPodsPro3
+            AirPodsModel::AirPodsPro2Lightning
+                | AirPodsModel::AirPodsPro2UsbC
+                | AirPodsModel::AirPodsPro3
         ),
-        "airpods_max" => matches!(model, AirPodsModel::AirPodsMax | AirPodsModel::AirPodsMaxUsbC),
+        "airpods_max" => matches!(
+            model,
+            AirPodsModel::AirPodsMax | AirPodsModel::AirPodsMaxUsbC
+        ),
         _ => true,
     }
 }

@@ -307,10 +307,7 @@ pub fn format_bt_address(addr: u64) -> String {
 }
 
 pub fn parse_bt_address(text: &str) -> Option<u64> {
-    let cleaned: String = text
-        .chars()
-        .filter(|c| c.is_ascii_hexdigit())
-        .collect();
+    let cleaned: String = text.chars().filter(|c| c.is_ascii_hexdigit()).collect();
     if cleaned.len() != 12 {
         return None;
     }

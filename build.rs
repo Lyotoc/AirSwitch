@@ -41,10 +41,7 @@ fn embed_windows_icon() {
 
     if let Ok(st) = status {
         if st.success() && res_obj.is_file() {
-            println!(
-                "cargo:rustc-link-arg-bin=airswitch={}",
-                res_obj.display()
-            );
+            println!("cargo:rustc-link-arg-bin=airswitch={}", res_obj.display());
         }
     }
 }
@@ -57,41 +54,49 @@ fn copy_webview2_loader_dll() {
         _ => return,
     };
 
-    // OUT_DIR is typically: <target_dir>/<profile>/build/<pkg>-<hash>/out
-    let Ok(out_dir) = env::var("OUT_DIR") else {
-        return;
-    };
-    let out_path = PathBuf::from(out_dir);
-    let Some(profile_dir) = out_path
-        .parent()
-        .and_then(Path::parent)
-        .and_then(Path::parent)
-    else {
-        return;
-    };
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        return; // webview2-com-sys links the static loader on MSVC.
+    }
 
-    let build_dir = profile_dir.join("build");
-    let Ok(entries) = fs::read_dir(&build_dir) else {
-        return;
-    };
-
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(name_str) = name.to_str() else {
-            continue;
-        };
-        if !name_str.starts_with("webview2-com-sys-") {
-            continue;
-        }
-        let candidate = entry
-            .path()
-            .join("out")
-            .join(arch_dir)
-            .join("WebView2Loader.dll");
-        if candidate.is_file() {
-            let dest = profile_dir.join("WebView2Loader.dll");
-            let _ = fs::copy(&candidate, &dest);
-            break;
-        }
+    // A sibling build script may not have run yet. Resolve Cargo's actual package
+    // (including vendored sources) instead of guessing by scanning target/build.
+    println!("cargo:rerun-if-changed=Cargo.lock");
+    let metadata = Command::new(env::var_os("CARGO").unwrap())
+        .args([
+            "metadata",
+            "--offline",
+            "--format-version=1",
+            "--filter-platform",
+        ])
+        .arg(env::var_os("TARGET").unwrap())
+        .output()
+        .expect("read Cargo metadata for WebView2");
+    assert!(
+        metadata.status.success(),
+        "{}",
+        String::from_utf8_lossy(&metadata.stderr)
+    );
+    let graph: serde_json::Value = serde_json::from_slice(&metadata.stdout).unwrap();
+    let mut packages = graph["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["name"] == "webview2-com-sys");
+    let manifest = packages.next().expect("missing webview2-com-sys")["manifest_path"]
+        .as_str()
+        .unwrap();
+    assert!(
+        packages.next().is_none(),
+        "ambiguous WebView2 loader versions"
+    );
+    let dll = "WebView2Loader.dll";
+    let source = Path::new(manifest).with_file_name(arch_dir).join(dll);
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let dest = out.ancestors().nth(3).unwrap().join(dll);
+    println!("cargo:rerun-if-changed={}", source.display());
+    println!("cargo:rerun-if-changed={}", dest.display());
+    let bytes = fs::read(source).expect("read WebView2Loader.dll");
+    if fs::read(&dest).ok().as_ref() != Some(&bytes) {
+        fs::write(dest, bytes).expect("stage WebView2Loader.dll next to airswitch.exe");
     }
 }

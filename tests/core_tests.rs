@@ -23,6 +23,7 @@ use airswitch::http_api::build_router;
 use airswitch::model::{AirPodsModel, ListeningMode};
 use airswitch::popup_debounce::{PopupDebouncer, PopupDecision, PopupTriggerReason};
 use airswitch::service::AppService;
+use airswitch::ui::{Action, Page};
 
 // ============================================================================
 // 1. Apple BLE 0x004C / 0x07 Proximity Pairing Parser Tests
@@ -33,7 +34,9 @@ fn ble_parses_airpods3_airpods4_and_airpods4_anc_models() {
     let now = Utc.with_ymd_and_hms(2026, 12, 29, 12, 0, 0).unwrap();
 
     // AirPods 3 (0x1320)
-    let p3 = build_test_proximity_packet(0x1320, false, 9, 8, 7, false, true, true, true, false, false, true, 3);
+    let p3 = build_test_proximity_packet(
+        0x1320, false, 9, 8, 7, false, true, true, true, false, false, true, 3,
+    );
     let r3 = parse_apple_proximity_packet(APPLE_COMPANY_ID, &p3, -52, 0xAABBCCDDEEFF, now).unwrap();
     assert_eq!(r3.model, AirPodsModel::AirPods3);
     assert_eq!(r3.model_id_hex, "0x1320");
@@ -52,7 +55,9 @@ fn ble_parses_airpods3_airpods4_and_airpods4_anc_models() {
     assert_eq!(r3.case.lid_open_counter, 3);
 
     // AirPods 4 standard (0x1920)
-    let p4 = build_test_proximity_packet(0x1920, false, 10, 10, 6, false, false, false, false, false, true, true, 5);
+    let p4 = build_test_proximity_packet(
+        0x1920, false, 10, 10, 6, false, false, false, false, false, true, true, 5,
+    );
     let r4 = parse_apple_proximity_packet(APPLE_COMPANY_ID, &p4, -48, 0x112233445566, now).unwrap();
     assert_eq!(r4.model, AirPodsModel::AirPods4);
     assert!(!r4.model.capabilities().supports_anc);
@@ -63,8 +68,11 @@ fn ble_parses_airpods3_airpods4_and_airpods4_anc_models() {
     assert!(r4.case.lid_open);
 
     // AirPods 4 ANC (0x1B20)
-    let p4a = build_test_proximity_packet(0x1B20, false, 5, 6, 4, true, false, true, true, true, false, false, 1);
-    let r4a = parse_apple_proximity_packet(APPLE_COMPANY_ID, &p4a, -55, 0x112233445577, now).unwrap();
+    let p4a = build_test_proximity_packet(
+        0x1B20, false, 5, 6, 4, true, false, true, true, true, false, false, 1,
+    );
+    let r4a =
+        parse_apple_proximity_packet(APPLE_COMPANY_ID, &p4a, -55, 0x112233445577, now).unwrap();
     assert_eq!(r4a.model, AirPodsModel::AirPods4Anc);
     assert!(r4a.model.capabilities().supports_anc);
     assert!(r4a.model.capabilities().supports_transparency);
@@ -83,7 +91,8 @@ fn ble_handles_flipped_broadcast_side_and_charging_bits() {
     // Verify raw wire bit 5 of byte 5 is cleared when flipped
     assert_eq!(pkt[5] & 0x20, 0);
 
-    let parsed = parse_apple_proximity_packet(APPLE_COMPANY_ID, &pkt, -60, 0xABCDEF012345, now).unwrap();
+    let parsed =
+        parse_apple_proximity_packet(APPLE_COMPANY_ID, &pkt, -60, 0xABCDEF012345, now).unwrap();
     assert!(parsed.is_flipped);
     assert_eq!(parsed.left.level, Some(30));
     assert_eq!(parsed.right.level, Some(90));
@@ -111,7 +120,8 @@ fn ble_handles_unavailable_battery_0x0f_and_nested_tlv() {
     let mut wrapped = vec![0x10, 0x05, 0x01, 0x02, 0x03, 0x04, 0x05];
     wrapped.extend_from_slice(&pkt);
 
-    let parsed = parse_apple_proximity_packet(APPLE_COMPANY_ID, &wrapped, -50, 0x010203040506, now).unwrap();
+    let parsed =
+        parse_apple_proximity_packet(APPLE_COMPANY_ID, &wrapped, -50, 0x010203040506, now).unwrap();
     assert_eq!(parsed.model, AirPodsModel::AirPods3);
     assert_eq!(parsed.left.level, None);
     assert_eq!(parsed.right.level, Some(70));
@@ -123,7 +133,9 @@ fn ble_handles_unavailable_battery_0x0f_and_nested_tlv() {
 #[test]
 fn ble_rejects_corrupt_or_non_apple_packets() {
     let now = Utc::now();
-    let valid = build_test_proximity_packet(0x1920, false, 8, 8, 8, false, false, false, false, false, true, true, 1);
+    let valid = build_test_proximity_packet(
+        0x1920, false, 8, 8, 8, false, false, false, false, false, true, true, 1,
+    );
 
     assert_eq!(
         parse_apple_proximity_packet(0x0006, &valid, -50, 0, now),
@@ -176,7 +188,19 @@ fn aap_encodes_and_decodes_listening_modes() {
         let frame = encode_listening_mode_frame(mode).unwrap();
         assert_eq!(
             frame,
-            [0x04, 0x00, 0x04, 0x00, 0x09, 0x00, 0x0D, expected_byte, 0x00, 0x00, 0x00]
+            [
+                0x04,
+                0x00,
+                0x04,
+                0x00,
+                0x09,
+                0x00,
+                0x0D,
+                expected_byte,
+                0x00,
+                0x00,
+                0x00
+            ]
         );
         let decoded = decode_aap_frame(&frame).unwrap();
         assert_eq!(decoded, AapEvent::ListeningModeChanged(mode));
@@ -357,8 +381,10 @@ fn setup_test_service(
 ) -> (tempfile::TempDir, Arc<AppService>, String) {
     let dir = tempdir().unwrap();
     let cfg_path = dir.path().join("config.json");
-    let mut cfg = AppConfig::default();
-    cfg.api_token = "TestSecretToken123456".to_string();
+    let cfg = AppConfig {
+        api_token: "TestSecretToken123456".to_string(),
+        ..AppConfig::default()
+    };
     cfg.save(&cfg_path).unwrap();
 
     let bt = Arc::new(MockBluetoothController::with_airpods(
@@ -387,7 +413,12 @@ async fn http_api_enforces_auth_and_serves_status_release_connect() {
     // 1. Missing token -> 401
     let (status, body) = read_json(
         app.clone()
-            .oneshot(Request::builder().uri("/api/status").body(Body::empty()).unwrap())
+            .oneshot(
+                Request::builder()
+                    .uri("/api/status")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap(),
     )
@@ -634,7 +665,8 @@ fn ble_anti_crosstalk_filters_locked_model_and_distant_neighbors() {
         0x1420, false, 7, 7, 0x0F, false, false, false, true, true, false, false, 1,
     );
     let pro2_reading =
-        parse_apple_proximity_packet(APPLE_COMPANY_ID, &pro2_pkt, -55, 0xAA0000000001, now).unwrap();
+        parse_apple_proximity_packet(APPLE_COMPANY_ID, &pro2_pkt, -55, 0xAA0000000001, now)
+            .unwrap();
     assert_eq!(
         svc.handle_ble_reading(pro2_reading),
         PopupDecision::Suppress {
@@ -651,7 +683,9 @@ fn ble_anti_crosstalk_filters_locked_model_and_distant_neighbors() {
 
     let ap4_close = parse_apple_proximity_packet(
         APPLE_COMPANY_ID,
-        &build_test_proximity_packet(0x1B20, false, 9, 9, 8, false, false, false, false, false, true, true, 2),
+        &build_test_proximity_packet(
+            0x1B20, false, 9, 9, 8, false, false, false, false, false, true, true, 2,
+        ),
         -48,
         0xAA0000000002,
         now,
@@ -682,12 +716,14 @@ fn windows_pnp_pid_identifies_airpods4_anc_and_blocks_neighbor_airpods3_crosstal
         parse_bthenum_apple_pid, parse_bthenum_instance_mac, resolve_model_from_pnp_pid,
     };
 
-    let pid = parse_bthenum_apple_pid(
-        "{0000110e-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&201b",
-    )
-    .unwrap();
+    let pid =
+        parse_bthenum_apple_pid("{0000110e-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&201b")
+            .unwrap();
     assert_eq!(pid, 0x201B);
-    assert_eq!(resolve_model_from_pnp_pid(pid), Some(AirPodsModel::AirPods4Anc));
+    assert_eq!(
+        resolve_model_from_pnp_pid(pid),
+        Some(AirPodsModel::AirPods4Anc)
+    );
     assert_eq!(
         resolve_model_from_pnp_pid(0x2019),
         Some(AirPodsModel::AirPods4)
@@ -757,6 +793,299 @@ fn windows_pnp_pid_identifies_airpods4_anc_and_blocks_neighbor_airpods3_crosstal
     assert_eq!(svc.snapshot().case.level, Some(100));
 }
 
+#[test]
+fn service_drops_redundant_ble_ui_events_but_keeps_real_battery_changes() {
+    let (_dir, svc, _) = setup_test_service(0x1B20, false, false);
+    let mut events = svc.subscribe();
+    let now = Utc::now();
+    let packet = build_test_proximity_packet(
+        0x1B20, false, 8, 8, 8, false, false, false, false, false, false, false, 1,
+    );
 
+    let first =
+        parse_apple_proximity_packet(APPLE_COMPANY_ID, &packet, -50, 0x112233445566, now).unwrap();
+    svc.handle_ble_reading(first);
+    let first_revision = svc.ui_revision();
+    assert!(first_revision > 0);
+    let _ = events.try_recv();
 
+    let duplicate = parse_apple_proximity_packet(
+        APPLE_COMPANY_ID,
+        &packet,
+        -50,
+        0x112233445566,
+        now + chrono::Duration::seconds(1),
+    )
+    .unwrap();
+    svc.handle_ble_reading(duplicate);
+    assert_eq!(svc.ui_revision(), first_revision);
+    assert!(events.try_recv().is_err());
 
+    let changed_packet = build_test_proximity_packet(
+        0x1B20, false, 7, 8, 8, false, false, false, false, false, false, false, 1,
+    );
+    let changed = parse_apple_proximity_packet(
+        APPLE_COMPANY_ID,
+        &changed_packet,
+        -50,
+        0x112233445566,
+        now + chrono::Duration::seconds(2),
+    )
+    .unwrap();
+    svc.handle_ble_reading(changed);
+    assert!(svc.ui_revision() > first_revision);
+    assert!(events.try_recv().is_ok());
+}
+
+#[test]
+fn gradual_rssi_changes_are_measured_from_the_last_displayed_value() {
+    let svc = setup_test_service(0x1B20, true, false).1;
+    let packet = build_test_proximity_packet(
+        0x1B20, false, 9, 8, 7, false, true, false, true, true, false, true, 1,
+    );
+    for (rssi, expected) in [
+        (-51, false),
+        (-52, false),
+        (-53, true),
+        (-54, false),
+        (-50, true),
+        (-126, true),
+        (-127, true),
+        (-126, true),
+        (i16::MIN, true),
+        (i16::MAX, true),
+    ] {
+        let revision = svc.ui_revision();
+        let reading = parse_apple_proximity_packet(
+            APPLE_COMPANY_ID,
+            &packet,
+            rssi,
+            0x112233445566,
+            Utc::now(),
+        )
+        .unwrap();
+        svc.handle_ble_reading(reading);
+        assert_eq!(svc.ui_revision() > revision, expected, "RSSI {rssi}");
+        assert_eq!(svc.snapshot().rssi, Some(rssi));
+    }
+}
+
+#[test]
+fn popup_is_minimal_and_does_not_disclose_dashboard_data() {
+    let (_dir, svc, token) = setup_test_service(0x1B20, true, true);
+    let before = serde_json::to_string(&svc.popup_state()).unwrap();
+    svc.push_log("WARN", "internal-only");
+    let snap = svc.snapshot();
+    let full = serde_json::json!({"snapshot": snap, "config": svc.config(), "resetTimer":false});
+    let popup = serde_json::to_value(svc.popup_state()).unwrap();
+    for field in ["device_name", "connected", "left", "right", "case"] {
+        assert_eq!(popup[field], full["snapshot"][field], "{field}");
+    }
+    assert!(before.len() * 2 < full.to_string().len());
+    assert_eq!(before, serde_json::to_string(&svc.popup_state()).unwrap());
+    assert!(!before.contains(&token));
+    for key in [
+        "paired_devices",
+        "address",
+        "recent_logs",
+        "api_token",
+        "internal-only",
+        "http_port",
+    ] {
+        assert!(!before.contains(key), "{key}");
+    }
+    assert!(svc.release().ok);
+    let after = svc.popup_state();
+    assert!(after.paired && !after.connected);
+}
+
+#[test]
+fn webview_actions_are_typed_and_restricted_to_the_right_window() {
+    for page in [Page::Dashboard, Page::Popup] {
+        let html = page.html();
+        assert!(html.encode_utf16().count() * 2 < 2 * 1024 * 1024);
+        assert!(!html.contains("__MOTION__") && !html.contains("__DEVICES__"));
+        assert!(matches!(
+            page.parse(r#"{"action":"release"}"#),
+            Ok(Action::Release)
+        ));
+        assert!(page.parse(r#"{"action":"unknown"}"#).is_err());
+        assert!(page.parse(r#"{"action":"save_config"}"#).is_err());
+    }
+    for command in [
+        "request_state",
+        "regenerate_token",
+        "preview_popup",
+        "test_http_api",
+    ] {
+        let json = serde_json::json!({"action":command}).to_string();
+        assert!(Page::Dashboard.parse(&json).is_ok());
+        assert!(Page::Popup.parse(&json).is_err());
+    }
+    assert!(Page::Dashboard.parse(r#"{"action":"hide_popup"}"#).is_err());
+    assert!(Page::Dashboard
+        .parse(r#"{"action":"set_mode","mode":7}"#)
+        .is_err());
+}
+
+#[test]
+fn invalid_or_conflicting_hotkeys_do_not_modify_disk_or_live_settings() {
+    let (_dir, svc, _) = setup_test_service(0x1B20, true, false);
+    let old = svc.config();
+    for shortcut in ["A", "Alt+Ctrl+A"] {
+        let mut next = old.clone();
+        next.hotkey_release = shortcut.into();
+        assert!(svc.update_config(next).is_err());
+        assert_eq!(old, svc.config());
+        assert_eq!(old, AppConfig::load_or_create(svc.config_path()).unwrap());
+    }
+}
+
+#[test]
+fn partial_preference_edits_reject_invalid_ranges_and_preserve_private_fields() {
+    let base = AppConfig::default();
+    let edit = |config: Value| {
+        let request = serde_json::json!({"action":"save_config","config":config});
+        let Action::SaveConfig { config } = Page::Dashboard.parse(&request.to_string()).unwrap()
+        else {
+            unreachable!()
+        };
+        config.apply(&base)
+    };
+    for bad in [
+        serde_json::json!({"popup_auto_hide_secs":1}),
+        serde_json::json!({"api_token":"ignored"}),
+        serde_json::json!({"hotkey_release":false}),
+        serde_json::json!({"http_bind_host":"127.0.0.1"}),
+        serde_json::json!({"http_port":65536}),
+        serde_json::json!({"theme":"invalid"}),
+        serde_json::json!({}),
+    ] {
+        assert!(edit(bad).is_err());
+    }
+    let edited = edit(serde_json::json!({"theme":"dark"})).unwrap();
+    assert_eq!(
+        edited,
+        AppConfig {
+            theme: "dark".into(),
+            ..base
+        }
+    );
+}
+
+#[test]
+fn switches_keep_pairing_and_failures_leave_the_controls_retryable() {
+    let bt = Arc::new(MockBluetoothController::with_airpods("AirPods", 1, true));
+    let svc = AppService::new(
+        "unused".into(),
+        AppConfig::default(),
+        bt.clone(),
+        Arc::new(MockAapTransport::new(true)),
+    );
+    *bt.fail_next_action.lock().unwrap() = Some("mock error".into());
+    assert!(!svc.toggle_connection().ok);
+    assert!(svc.snapshot().connected);
+    assert!(!svc.toggle_connection().connected);
+    assert!(svc.release().ok);
+    assert!(svc.toggle_connection().connected);
+    let snap = svc.snapshot();
+    assert_eq!(snap.paired_devices.len(), 1);
+    assert!(snap.paired_devices[0].remembered);
+    assert!(snap.is_default_audio_output);
+}
+
+#[test]
+fn repeated_packets_reuse_probe_but_refresh_rechecks_and_switching_clears_old_batteries() {
+    use airswitch::aap::transport::{AapTransport, AapTransportError};
+    use airswitch::model::AapStatus;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    #[derive(Default)]
+    struct Probe {
+        ready: AtomicBool,
+        count: AtomicUsize,
+    }
+    impl AapTransport for Probe {
+        fn probe_channel(
+            &self,
+            addr: Option<u64>,
+            connected: bool,
+            model: Option<AirPodsModel>,
+        ) -> AapStatus {
+            self.count.fetch_add(1, Ordering::Relaxed);
+            MockAapTransport::new(self.ready.load(Ordering::Relaxed))
+                .probe_channel(addr, connected, model)
+        }
+        fn set_listening_mode(
+            &self,
+            _: Option<u64>,
+            _: bool,
+            _: Option<AirPodsModel>,
+            _: ListeningMode,
+        ) -> Result<ListeningMode, AapTransportError> {
+            unreachable!()
+        }
+    }
+    let probe = Arc::new(Probe::default());
+    let bt = Arc::new(MockBluetoothController::with_airpods("AirPods 4", 1, true));
+    let svc = AppService::new(
+        "unused".into(),
+        AppConfig::default(),
+        bt.clone(),
+        probe.clone(),
+    );
+    let packet = build_test_proximity_packet(
+        0x1B20, false, 7, 8, 3, false, false, false, false, false, true, true, 1,
+    );
+    let sample =
+        parse_apple_proximity_packet(APPLE_COMPANY_ID, &packet, -45, 1, Utc::now()).unwrap();
+    for _ in 0..1000 {
+        svc.handle_ble_reading(sample.clone());
+    }
+    assert_eq!(probe.count.load(Ordering::Relaxed), 2); // startup and BLE identification
+    assert!(!svc.snapshot().aap.can_control_on_host);
+    probe.ready.store(true, Ordering::Relaxed);
+    svc.refresh_bluetooth_state();
+    assert!(svc.snapshot().aap.can_control_on_host);
+    assert_eq!(svc.popup_state().left.level, Some(70));
+    {
+        let mut devices = bt.devices.lock().unwrap();
+        devices[0].address = 2;
+        devices[0].hardware_model = Some(AirPodsModel::AirPods3);
+    }
+    svc.refresh_bluetooth_state();
+    assert!(svc.popup_state().left.level.is_none());
+    assert!(!svc.snapshot().aap.can_control_on_host);
+    assert!(matches!(
+        svc.handle_ble_reading(sample),
+        PopupDecision::Suppress {
+            reason: "pnp_model_mismatch"
+        }
+    ));
+}
+
+#[test]
+#[cfg(windows)]
+fn interrupted_config_replacement_keeps_previous_file_and_live_state() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (dir, svc, _) = setup_test_service(0x1B20, true, false);
+    let mut cfg = svc.config();
+    cfg.theme = "dark".into();
+    svc.update_config(cfg.clone()).unwrap();
+    assert_eq!(cfg, AppConfig::load_or_create(svc.config_path()).unwrap());
+    // Allow reading and writing, but deny replacement. A write-in-place fallback
+    // would incorrectly succeed here and destroy the last saved preferences.
+    let guard = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(3)
+        .open(svc.config_path())
+        .unwrap();
+    let next = AppConfig {
+        theme: "light".into(),
+        ..cfg.clone()
+    };
+    assert!(svc.update_config(next).is_err());
+    drop(guard);
+    assert_eq!(cfg, svc.config());
+    assert_eq!(cfg, AppConfig::load_or_create(svc.config_path()).unwrap());
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}

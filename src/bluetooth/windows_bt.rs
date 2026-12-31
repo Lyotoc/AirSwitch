@@ -10,7 +10,10 @@ use crate::model::{AirPodsModel, PairedDeviceInfo};
 /// e.g. `"{0000110e-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&201b"` -> `Some(0x201B)`.
 pub fn parse_bthenum_apple_pid(subkey_name: &str) -> Option<u16> {
     let upper = subkey_name.to_ascii_uppercase();
-    if !upper.contains("VID&0001004C") && !upper.contains("VID&0002004C") && !upper.contains("VID_004C") {
+    if !upper.contains("VID&0001004C")
+        && !upper.contains("VID&0002004C")
+        && !upper.contains("VID_004C")
+    {
         return None;
     }
     let idx = upper.find("PID&").or_else(|| upper.find("PID_"))?;
@@ -248,8 +251,7 @@ mod win_bt {
                             break;
                         }
                         child_idx += 1;
-                        let child_name =
-                            String::from_utf16_lossy(&child_buf[..child_len as usize]);
+                        let child_name = String::from_utf16_lossy(&child_buf[..child_len as usize]);
                         if let Some(mac) = parse_bthenum_instance_mac(&child_name) {
                             map.insert(mac, model);
                         }
@@ -288,11 +290,14 @@ mod win_bt {
                         .iter()
                         .position(|&c| c == 0)
                         .unwrap_or(info.szName.len());
-                    let name = String::from_utf16_lossy(&info.szName[..name_end]).trim().to_string();
+                    let name = String::from_utf16_lossy(&info.szName[..name_end])
+                        .trim()
+                        .to_string();
                     let lower = name.to_ascii_lowercase();
                     let hardware_model = pnp_models.get(&addr).copied();
-                    let is_likely_airpods =
-                        hardware_model.is_some() || lower.contains("airpods") || lower.contains("pods");
+                    let is_likely_airpods = hardware_model.is_some()
+                        || lower.contains("airpods")
+                        || lower.contains("pods");
 
                     list.push(PairedDeviceInfo {
                         name: if name.is_empty() {
@@ -329,12 +334,10 @@ mod win_bt {
         Ok(list)
     }
 
-    fn list_installed_services(
-        radio: HANDLE,
-        info: &BLUETOOTH_DEVICE_INFO,
-    ) -> Option<Vec<GUID>> {
+    fn list_installed_services(radio: HANDLE, info: &BLUETOOTH_DEVICE_INFO) -> Option<Vec<GUID>> {
         let mut count = 0u32;
-        let rc = unsafe { BluetoothEnumerateInstalledServices(Some(radio), info, &mut count, None) };
+        let rc =
+            unsafe { BluetoothEnumerateInstalledServices(Some(radio), info, &mut count, None) };
         if rc == ERROR_SUCCESS.0 && count == 0 {
             return Some(Vec::new());
         }
@@ -527,7 +530,10 @@ mod win_bt {
             };
             let elapsed_ms = start.elapsed().as_millis() as u64;
             let message = if audio_switched {
-                format!("{} 已连接，已设为 Windows 默认音频输出（{}ms）", device_name, elapsed_ms)
+                format!(
+                    "{} 已连接，已设为 Windows 默认音频输出（{}ms）",
+                    device_name, elapsed_ms
+                )
             } else {
                 format!("{} 已连接到此电脑", device_name)
             };
@@ -546,7 +552,12 @@ mod win_bt {
         // on already-enabled profiles, which can churn BTHENUM drivers without opening A2DP.
         let mut enabled_count = 0usize;
         if let Some(installed) = list_installed_services(radios[0], &info) {
-            let desired = [AUDIO_SINK_UUID, HANDSFREE_UUID, AVRCP_UUID, AVRCP_TARGET_UUID];
+            let desired = [
+                AUDIO_SINK_UUID,
+                HANDSFREE_UUID,
+                AVRCP_UUID,
+                AVRCP_TARGET_UUID,
+            ];
             let missing: Vec<GUID> = desired
                 .into_iter()
                 .filter(|g| !installed.contains(g))
@@ -578,13 +589,14 @@ mod win_bt {
         // KSPROPERTY_ONESHOT_RECONNECT (same mechanism as Windows 11 Sound Settings).
         // Do NOT call WinRT GetRfcommServicesWithCacheModeAsync(Uncached), which opens a bare
         // ACL/SDP session without an audio profile and causes rapid connect/disconnect loops.
-        let ks_reconnected = match audio::trigger_bt_audio_oneshot(device_name, BtAudioAction::Reconnect) {
-            Ok(n) => n,
-            Err(e) => {
-                tracing::warn!("KSPROPERTY_ONESHOT_RECONNECT 调用异常: {}", e);
-                0
-            }
-        };
+        let ks_reconnected =
+            match audio::trigger_bt_audio_oneshot(device_name, BtAudioAction::Reconnect) {
+                Ok(n) => n,
+                Err(e) => {
+                    tracing::warn!("KSPROPERTY_ONESHOT_RECONNECT 调用异常: {}", e);
+                    0
+                }
+            };
 
         // Fallback: if no KS audio endpoint existed at all and we hadn't enabled services yet,
         // try enabling A2DP Sink + Hands-Free once so Windows recreates the endpoint.
@@ -592,12 +604,7 @@ mod win_bt {
             for &radio in &radios {
                 for guid in &[AUDIO_SINK_UUID, HANDSFREE_UUID] {
                     let rc = unsafe {
-                        BluetoothSetServiceState(
-                            Some(radio),
-                            &info,
-                            guid,
-                            BLUETOOTH_SERVICE_ENABLE,
-                        )
+                        BluetoothSetServiceState(Some(radio), &info, guid, BLUETOOTH_SERVICE_ENABLE)
                     };
                     if rc == 0 {
                         enabled_count += 1;
@@ -681,7 +688,10 @@ mod win_bt {
 
         let ok = connected && (active_audio || audio_switched);
         let message = if ok && audio_switched {
-            format!("已连接 {} 并设为 Windows 默认音频输出（{}ms）", device_name, elapsed_ms)
+            format!(
+                "已连接 {} 并设为 Windows 默认音频输出（{}ms）",
+                device_name, elapsed_ms
+            )
         } else if ok {
             format!("已连接 {}（{}ms）", device_name, elapsed_ms)
         } else if connected && !active_audio {

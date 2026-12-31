@@ -1,0 +1,95 @@
+/* Embedded in both views. Use opaque text over tinted layers for readability. */
+:root {
+  color-scheme: light;
+  --ink: #16181e;
+  --secondary: #545962;
+  --accent: #005cc8;
+  --blue: #006ae6;
+  --green: #26bf56;
+  --amber: #f2970a;
+  --red: #ec453e;
+  --rule: rgb(34 45 70 / .12);
+  --control: rgb(78 94 120 / .09);
+  --surface: rgb(255 255 255 / .77);
+  --edge: rgb(255 255 255 / .98);
+  --sheen: linear-gradient(142deg, rgb(255 255 255 / .57), transparent 40%, transparent 72%, rgb(255 255 255 / .26));
+  --inset: inset 0 1px 1px var(--edge), inset 0 -1px 1px rgb(255 255 255 / .22);
+  --shadow: 0 4px 18px rgb(25 42 74 / .07), 0 1px 3px rgb(51 63 88 / .04);
+  font: 14px/1.42 -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #f6f7fb;
+  --secondary: #c0c4ce;
+  --accent: #72baff;
+  --green: #38d86c;
+  --amber: #ffad33;
+  --red: #ff6961;
+  --rule: rgb(230 240 255 / .15);
+  --control: rgb(206 224 255 / .105);
+  --surface: rgb(42 45 53 / .79);
+  --edge: rgb(255 255 255 / .17);
+  --sheen: linear-gradient(140deg, rgb(215 231 255 / .09), transparent 34%, transparent 69%, rgb(196 208 255 / .04));
+  --inset: inset 0 1px 1px var(--edge), inset 0 -1px 1px rgb(255 255 255 / .025);
+  --shadow: 0 5px 20px rgb(0 0 0 / .15), 0 1px 3px rgb(0 0 0 / .16);
+}
+* { box-sizing: border-box }
+body, h1, h2, p { margin: 0 }
+button, input, select { font: inherit; color: inherit }
+button {
+  cursor: pointer; padding: 0; border: 0; background: none;
+  transition: background-color .16s, color .16s, transform .16s, filter .16s;
+}
+button:not(:disabled):hover { filter: brightness(1.06) }
+button:not(:disabled):active { transform: scale(.966) }
+button:disabled { cursor: default }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+button svg { display: block; flex: none }
+.round {
+  width: 32px; height: 32px; border-radius: 50%; background: var(--control);
+  display: grid; place-items: center; color: var(--secondary);
+}
+.round:hover { background: var(--rule); color: var(--ink) }
+.primary {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; width: 100%; border-radius: 99px;
+  background: linear-gradient(180deg, #137bf1, var(--blue) 80%);
+  box-shadow: inset 0 1px 1px #8fc9ffad, inset 0 -1px 1px #00367b45, 0 3px 9px #006aee20;
+  color: white; font-size: 15px; font-weight: 600;
+}
+.primary[data-action="release"] {
+  color: var(--accent); background: color-mix(in srgb, var(--blue) 11%, var(--surface));
+  box-shadow: var(--inset), 0 1px 4px #0039690c;
+}
+.primary[aria-busy="true"]::before {
+  content: ""; width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid; border-right-color: transparent; animation: turn .75s linear infinite;
+}
+@keyframes turn { to { rotate: 1turn } }
+.devices {
+  position: relative; flex: none; aspect-ratio: 12 / 5; margin-inline: auto;
+  background: url("data:image/webp;base64,__DEVICES__") center / 100% 100% no-repeat;
+}
+.devices::after {
+  content: ""; position: absolute; left: 77.7%; top: 50.1%;
+  width: 1.23%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  background: currentColor; box-shadow: 0 0 5px currentColor;
+  opacity: 0; transition: opacity .18s;
+}
+.devices[data-led="amber"]::after { color: #ff9d0c; opacity: 1 }
+.devices[data-led="green"]::after { color: #2cd361; opacity: 1 }
+[data-tone="low"] { --charge: var(--red) }
+[data-tone="mid"] { --charge: var(--amber) }
+[data-tone="normal"] { --charge: var(--green) }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important }
+  button:not(:disabled):active { transform: none }
+  .primary[aria-busy="true"]::before { display: none }
+}
+@media (forced-colors: active) {
+  button { border: 1px solid ButtonText }
+  [aria-pressed="true"], [aria-selected="true"] { outline: 2px solid Highlight }
+}

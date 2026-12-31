@@ -132,6 +132,7 @@ pub enum HotkeyAction {
 #[cfg(windows)]
 pub struct GlobalHotkeyManager {
     thread_id: u32,
+    specs: std::sync::Arc<std::sync::Mutex<(String, String)>>,
 }
 
 #[cfg(windows)]
@@ -140,6 +141,7 @@ impl GlobalHotkeyManager {
         toggle_str: String,
         release_str: String,
         on_action: F,
+        on_error: impl Fn(String) + Send + 'static,
     ) -> anyhow::Result<(Self, Vec<String>)>
     where
         F: Fn(HotkeyAction) + Send + 'static,
@@ -163,11 +165,7 @@ impl GlobalHotkeyManager {
             release_str.clone(),
         )));
 
-        // Store shared specs in a global so rebind can update cleanly
-        {
-            let mut slot = HOTKEY_SPECS.lock().unwrap();
-            *slot = Some(shared_specs.clone());
-        }
+        let specs = shared_specs.clone();
 
         std::thread::Builder::new()
             .name("global-hotkeys".to_string())
@@ -204,7 +202,8 @@ impl GlobalHotkeyManager {
                                 HOT_KEY_MODIFIERS(spec.win32_modifiers()),
                                 spec.vk,
                             ) {
-                                warnings.push(format!("注册极速释放快捷键 '{}' 失败: {}", r_str, e));
+                                warnings
+                                    .push(format!("注册极速释放快捷键 '{}' 失败: {}", r_str, e));
                             }
                         }
                         Err(e) => warnings.push(format!("极速释放快捷键 '{}' 无效: {}", r_str, e)),
@@ -227,7 +226,9 @@ impl GlobalHotkeyManager {
                             let guard = shared_specs.lock().unwrap();
                             guard.clone()
                         };
-                        let _ = register_all(&t_s, &r_s);
+                        for warning in register_all(&t_s, &r_s) {
+                            on_error(warning);
+                        }
                     } else if msg.message == WM_STOP_HOTKEYS {
                         break;
                     }
@@ -238,26 +239,16 @@ impl GlobalHotkeyManager {
             })?;
 
         let (thread_id, warnings) = init_rx.recv()?;
-        Ok((Self { thread_id }, warnings))
+        Ok((Self { thread_id, specs }, warnings))
     }
 
-    pub fn rebind(&self, toggle_str: String, release_str: String) {
+    pub fn rebind(&self, toggle_str: String, release_str: String) -> windows::core::Result<()> {
         use windows::Win32::Foundation::{LPARAM, WPARAM};
         use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_USER};
 
         const WM_REBIND_HOTKEYS: u32 = WM_USER + 42;
-        if let Some(arc) = HOTKEY_SPECS.lock().unwrap().as_ref() {
-            let mut guard = arc.lock().unwrap();
-            *guard = (toggle_str, release_str);
-        }
-        unsafe {
-            let _ = PostThreadMessageW(
-                self.thread_id,
-                WM_REBIND_HOTKEYS,
-                WPARAM(0),
-                LPARAM(0),
-            );
-        }
+        *self.specs.lock().unwrap() = (toggle_str, release_str);
+        unsafe { PostThreadMessageW(self.thread_id, WM_REBIND_HOTKEYS, WPARAM(0), LPARAM(0)) }
     }
 }
 
@@ -272,7 +263,3 @@ impl Drop for GlobalHotkeyManager {
         }
     }
 }
-
-#[cfg(windows)]
-static HOTKEY_SPECS: std::sync::Mutex<Option<std::sync::Arc<std::sync::Mutex<(String, String)>>>> =
-    std::sync::Mutex::new(None);

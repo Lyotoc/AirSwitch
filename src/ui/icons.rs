@@ -11,6 +11,7 @@ fn sd_squircle(x: f32, y: f32, half_size: f32, power: f32) -> f32 {
 }
 
 /// Signed distance to a line segment capsule from `(ax, ay)` to `(bx, by)` with tapering radii `ra -> rb`.
+#[allow(clippy::too_many_arguments)]
 fn sd_tapered_capsule(
     px: f32,
     py: f32,
@@ -33,15 +34,7 @@ fn sd_tapered_capsule(
 }
 
 /// Signed distance to a rotated ellipse centered at `(cx, cy)` with radii `(rx, ry)` and angle `theta` (radians).
-fn sd_rotated_ellipse(
-    px: f32,
-    py: f32,
-    cx: f32,
-    cy: f32,
-    rx: f32,
-    ry: f32,
-    theta: f32,
-) -> f32 {
+fn sd_rotated_ellipse(px: f32, py: f32, cx: f32, cy: f32, rx: f32, ry: f32, theta: f32) -> f32 {
     let dx = px - cx;
     let dy = py - cy;
     let (s, c) = theta.sin_cos();
@@ -189,8 +182,8 @@ fn sample_app_icon(x: f32, y: f32, aa: f32) -> [f32; 4] {
 
     // 3. Soft studio shadow behind the twin AirPods 4
     let pod_scale = 1.02;
-    let d_pod_sh = sd_airpod_4(x, y - 0.055, -1.0, pod_scale)
-        .min(sd_airpod_4(x, y - 0.055, 1.0, pod_scale));
+    let d_pod_sh =
+        sd_airpod_4(x, y - 0.055, -1.0, pod_scale).min(sd_airpod_4(x, y - 0.055, 1.0, pod_scale));
     if d_pod_sh < 0.16 && sq_mask > 0.0 {
         let psh = (1.0 - smoothstep(-0.03, 0.14, d_pod_sh)) * 0.42 * sq_mask;
         col = blend_over(col, [0.0, 0.01, 0.04, psh]);
@@ -274,9 +267,9 @@ pub fn render_tray_icon_rgba(
     };
 
     let dot_rgb = match battery_pct {
-        Some(p) if p <= 15 => [1.0, 0.271, 0.227],  // Apple Coral Red #FF453A
-        Some(p) if p <= 30 => [1.0, 0.624, 0.039],  // Apple Amber #FF9F0A
-        _ => [0.188, 0.820, 0.345],                 // Apple Green #30D158
+        Some(p) if p <= 15 => [1.0, 0.271, 0.227], // Apple Coral Red #FF453A
+        Some(p) if p <= 30 => [1.0, 0.624, 0.039], // Apple Amber #FF9F0A
+        _ => [0.188, 0.820, 0.345],                // Apple Green #30D158
     };
 
     let pod_scale = 1.40;
@@ -359,12 +352,14 @@ pub fn is_windows_taskbar_light() -> bool {
         RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ,
     };
 
-    let subkey: Vec<u16> =
-        "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"
-            .encode_utf16()
-            .chain(Some(0))
-            .collect();
-    let value: Vec<u16> = "SystemUsesLightTheme".encode_utf16().chain(Some(0)).collect();
+    let subkey: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
+    let value: Vec<u16> = "SystemUsesLightTheme"
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
 
     unsafe {
         let mut hkey = HKEY::default();
@@ -440,7 +435,7 @@ pub fn encode_multi_size_ico(sizes: &[u32]) -> Vec<u8> {
 fn encode_dib_frame(rgba: &[u8], size: u32) -> Vec<u8> {
     let s = size as usize;
     let xor_len = s * s * 4;
-    let mask_row_bytes = ((s + 31) / 32) * 4;
+    let mask_row_bytes = s.div_ceil(32) * 4;
     let and_len = mask_row_bytes * s;
     let mut buf = Vec::with_capacity(40 + xor_len + and_len);
 

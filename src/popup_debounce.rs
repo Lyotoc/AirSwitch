@@ -1,4 +1,4 @@
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 
 use crate::model::BleProximityReading;
 
@@ -90,8 +90,8 @@ impl PopupDebouncer {
         }
 
         if let Some(last_shown) = self.last_shown_at {
-            let cooldown = Duration::seconds(cooldown_secs as i64);
-            if now.signed_duration_since(last_shown) < cooldown {
+            let elapsed = now.signed_duration_since(last_shown).num_seconds();
+            if elapsed < 0 || (elapsed as u64) < cooldown_secs {
                 return PopupDecision::Suppress {
                     reason: "cooldown_active",
                 };

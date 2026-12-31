@@ -2,7 +2,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Result;
-use serde::Deserialize;
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
@@ -13,6 +12,7 @@ use wry::WebViewBuilder;
 
 use crate::autostart;
 use crate::ble::watcher::start_ble_watcher;
+use crate::bluetooth::controller::SwitchResult;
 use crate::config::{firewall_hint_command, list_lan_ipv4_addresses, AppConfig};
 use crate::hotkey::{GlobalHotkeyManager, HotkeyAction};
 use crate::http_api::{start_http_server, HttpServerHandle};
@@ -23,9 +23,9 @@ use crate::ui::tray::{
     MENU_ID_MODE_OFF, MENU_ID_MODE_TRANSPARENCY, MENU_ID_OPEN_DASHBOARD, MENU_ID_PREVIEW_POPUP,
     MENU_ID_QUIT, MENU_ID_RELEASE,
 };
+use crate::ui::update_gate::PayloadGate;
 
-const DASHBOARD_HTML: &str = include_str!("../../ui/dashboard.html");
-const POPUP_HTML: &str = include_str!("../../ui/popup.html");
+use super::{Action, Page, DASHBOARD_SIZE, MIN_DASHBOARD_SIZE, POPUP_SIZE};
 
 #[derive(Debug)]
 enum UserEvent {
@@ -36,16 +36,71 @@ enum UserEvent {
     HttpTestResult { ok: bool, detail: String },
     MenuAction(String),
     Hotkey(HotkeyAction),
-    IpcMessage(String),
+    IpcMessage(Page, String),
+    SwitchDone(Page, SwitchResult),
+    Refreshed,
     RebindHotkeys,
 }
 
-#[derive(Debug, Deserialize)]
-struct IpcPayload {
-    action: String,
-    mode: Option<String>,
-    host: Option<String>,
-    config: Option<AppConfig>,
+struct View {
+    page: Page,
+    web: wry::WebView,
+    ready: bool,
+    gate: PayloadGate,
+}
+
+impl View {
+    fn new(
+        page: Page,
+        window: &tao::window::Window,
+        proxy: tao::event_loop::EventLoopProxy<UserEvent>,
+    ) -> Result<Self> {
+        let web = WebViewBuilder::new()
+            .with_transparent(page == Page::Popup)
+            .with_html(page.html())
+            .with_ipc_handler(move |req| {
+                let _ = proxy.send_event(UserEvent::IpcMessage(page, req.body().clone()));
+            })
+            .build(window)?;
+        Ok(Self {
+            page,
+            web,
+            ready: false,
+            gate: PayloadGate::default(),
+        })
+    }
+
+    fn sync(&mut self, svc: &AppService, reveal: bool) {
+        if !self.ready {
+            return;
+        }
+        self.gate.deliver(
+            svc.ui_revision(),
+            reveal,
+            || match self.page {
+                Page::Popup => serde_json::to_string(&svc.popup_state()).expect("serialize popup"),
+                Page::Dashboard => build_ui_payload(svc).to_string(),
+            },
+            |payload| {
+                let js = match self.page {
+                    Page::Popup => format!("window.__updatePopup({payload}, {reveal})"),
+                    Page::Dashboard => format!("window.__updateAppState({payload})"),
+                };
+                self.web.evaluate_script(&js).is_ok()
+            },
+        );
+    }
+
+    fn notify(&self, callback: &str, value: impl serde::Serialize) {
+        if let Ok(json) = serde_json::to_string(&value) {
+            if let Err(error) = self
+                .web
+                .evaluate_script(&format!("window.{callback}?.({json})"))
+            {
+                tracing::warn!(?error, callback, "WebView notification failed");
+            }
+        }
+    }
 }
 
 pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Result<()> {
@@ -88,8 +143,8 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
         let mut builder = WindowBuilder::new()
             .with_title("AirSwitch")
             .with_window_icon(window_icon)
-            .with_inner_size(LogicalSize::new(500.0, 650.0))
-            .with_min_inner_size(LogicalSize::new(440.0, 560.0))
+            .with_inner_size(LogicalSize::<f64>::from(DASHBOARD_SIZE))
+            .with_min_inner_size(LogicalSize::<f64>::from(MIN_DASHBOARD_SIZE))
             .with_visible(!start_minimized);
 
         #[cfg(windows)]
@@ -102,17 +157,9 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
     };
     apply_window_theme(&dashboard_window, &service.config().theme);
 
-    let ipc_proxy_main = proxy.clone();
-    let dashboard_webview = WebViewBuilder::new()
-        .with_html(DASHBOARD_HTML)
-        .with_ipc_handler(move |req| {
-            let _ = ipc_proxy_main.send_event(UserEvent::IpcMessage(req.body().to_string()));
-        })
-        .build(&dashboard_window)?;
+    let mut dashboard = View::new(Page::Dashboard, &dashboard_window, proxy.clone())?;
 
-    // Build Frameless Transparent Apple-Style Proximity Popup window
-    let popup_width = 344.0;
-    let popup_height = 316.0;
+    let (popup_width, popup_height) = POPUP_SIZE;
     let popup_window = {
         let mut builder = WindowBuilder::new()
             .with_title("AirPods 靠近弹窗")
@@ -134,32 +181,31 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
 
         builder.build(&event_loop)?
     };
-    apply_window_theme(&dashboard_window, &service.config().theme);
+    apply_window_theme(&popup_window, &service.config().theme);
 
     position_popup_bottom_right(&popup_window, popup_width, popup_height);
 
-    let ipc_proxy_popup = proxy.clone();
-    let popup_webview = WebViewBuilder::new()
-        .with_transparent(true)
-        .with_html(POPUP_HTML)
-        .with_ipc_handler(move |req| {
-            let _ = ipc_proxy_popup.send_event(UserEvent::IpcMessage(req.body().to_string()));
-        })
-        .build(&popup_window)?;
+    let mut popup = View::new(Page::Popup, &popup_window, proxy.clone())?;
 
     // Build System Tray
     let initial_snap = service.snapshot();
     let initial_autostart = autostart::is_autostart_enabled();
-    let tray = TrayController::build(&initial_snap, initial_autostart)?;
+    let mut tray = TrayController::build(&initial_snap, initial_autostart)?;
 
     // Register Global Hotkeys
     let cfg = service.config();
     let hk_proxy = proxy.clone();
+    let warn_proxy = proxy.clone();
+    let hk_service = service.clone();
     let hotkey_manager = match GlobalHotkeyManager::spawn(
         cfg.hotkey_toggle.clone(),
         cfg.hotkey_release.clone(),
         move |act| {
             let _ = hk_proxy.send_event(UserEvent::Hotkey(act));
+        },
+        move |warning| {
+            hk_service.push_log("WARN", &warning);
+            let _ = warn_proxy.send_event(UserEvent::Toast(warning));
         },
     ) {
         Ok((mgr, warnings)) => {
@@ -174,6 +220,9 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
         }
     };
 
+    // Subscribe before starting producers. The first lid-open event can arrive
+    // while the WebViews are still loading.
+    let mut rx = service.subscribe();
     // Start WinRT BLE Proximity Advertisement Watcher
     let (ble_tx, mut ble_rx) = tokio::sync::mpsc::unbounded_channel();
     let _ble_handle = match start_ble_watcher(ble_tx) {
@@ -184,7 +233,10 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
         }
         Err(e) => {
             service.set_ble_watcher_running(false);
-            service.push_log("WARN", format!("启动 BLE 监听失败（可能无蓝牙适配器）: {}", e));
+            service.push_log(
+                "WARN",
+                format!("启动 BLE 监听失败（可能无蓝牙适配器）: {}", e),
+            );
             None
         }
     };
@@ -205,13 +257,23 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
 
     // Subscribe to AppService events -> forward to UI loop & hot-restart HTTP if needed
     {
-        let mut rx = service.subscribe();
         let p = proxy.clone();
         let rt_clone = rt.clone();
         let svc_clone = service.clone();
         let http_clone = http_handle.clone();
         rt.spawn(async move {
-            while let Ok(evt) = rx.recv().await {
+            loop {
+                use tokio::sync::broadcast::error::RecvError;
+                let evt = match rx.recv().await {
+                    Ok(evt) => evt,
+                    Err(RecvError::Closed) => break,
+                    // A lagged receiver still has later events. Reconcile the
+                    // live config in case a hot-reload was in the lost batch.
+                    Err(RecvError::Lagged(_)) => AppEvent::ConfigChanged {
+                        http_restart_needed: true,
+                        hotkeys_changed: true,
+                    },
+                };
                 match evt {
                     AppEvent::StateUpdated => {
                         let _ = p.send_event(UserEvent::StateUpdated);
@@ -252,29 +314,7 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
     let dashboard_id = dashboard_window.id();
     let popup_id = popup_window.id();
 
-    let push_dashboard_state = |wv: &wry::WebView, svc: &AppService| {
-        let payload = build_ui_payload(svc);
-        if let Ok(json) = serde_json::to_string(&payload) {
-            let script = format!(
-                "if (window.__updateAppState) window.__updateAppState({});",
-                json
-            );
-            let _ = wv.evaluate_script(&script);
-        }
-    };
-
-    let push_popup_state = |wv: &wry::WebView, svc: &AppService, reset_timer: bool| {
-        let payload = serde_json::json!({
-            "snapshot": svc.snapshot(),
-            "config": svc.config(),
-            "resetTimer": reset_timer,
-        });
-        if let Ok(json) = serde_json::to_string(&payload) {
-            let script = format!("if (window.__updatePopup) window.__updatePopup({});", json);
-            let _ = wv.evaluate_script(&script);
-        }
-    };
-
+    let mut rendered_revision = None;
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
 
@@ -288,51 +328,52 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
                     // Hide to system tray instead of exiting
                     dashboard_window.set_visible(false);
                 } else if window_id == popup_id {
+                    popup.notify("__dismissPopup", ());
                     popup_window.set_visible(false);
                 }
             }
             Event::UserEvent(user_event) => match user_event {
                 UserEvent::StateUpdated => {
+                    let revision = service.ui_revision();
+                    if rendered_revision == Some(revision) { return; }
+                    rendered_revision = Some(revision);
                     let snap = service.snapshot();
-                    let auto_on = autostart::is_autostart_enabled();
+                    tray.refresh(&snap, autostart::is_autostart_enabled());
                     apply_window_theme(&dashboard_window, &service.config().theme);
-                    tray.refresh(&snap, auto_on);
-                    push_dashboard_state(&dashboard_webview, &service);
-                    if popup_window.is_visible() {
-                        push_popup_state(&popup_webview, &service, false);
-                    }
+                    if dashboard_window.is_visible() { dashboard.sync(&service, false); }
+                    if popup_window.is_visible() { popup.sync(&service, false); }
                 }
                 UserEvent::ShowPopup => {
                     position_popup_bottom_right(&popup_window, popup_width, popup_height);
+                    popup.sync(&service, true);
                     popup_window.set_visible(true);
-                    push_popup_state(&popup_webview, &service, true);
                 }
                 UserEvent::OpenDashboard => {
-                    push_dashboard_state(&dashboard_webview, &service);
+                    dashboard.sync(&service, false);
                     dashboard_window.set_visible(true);
                     dashboard_window.set_focus();
                 }
-                UserEvent::Toast(msg) => {
-                    if let Ok(escaped) = serde_json::to_string(&msg) {
-                        let _ = dashboard_webview.evaluate_script(&format!(
-                            "if (window.__onToast) window.__onToast({});",
-                            escaped
-                        ));
-                    }
+                UserEvent::Toast(msg) => dashboard.notify("__onToast", msg),
+                UserEvent::Refreshed => {
+                    // Refresh LAN addresses and autostart even if no BLE fields changed.
+                    dashboard.sync(&service, true);
+                    dashboard.notify("__onRefresh", ());
+                }
+                UserEvent::SwitchDone(page, result) => {
+                    let view = if page == Page::Popup { &popup } else { &dashboard };
+                    view.notify("__onSwitchResult", &result);
                 }
                 UserEvent::HttpTestResult { ok, detail } => {
-                    let payload = serde_json::json!({ "ok": ok, "detail": detail });
-                    if let Ok(json) = serde_json::to_string(&payload) {
-                        let _ = dashboard_webview.evaluate_script(&format!(
-                            "if (window.__onHttpTestResult) window.__onHttpTestResult({});",
-                            json
-                        ));
-                    }
+                    dashboard.notify("__onHttpTestResult", serde_json::json!({ "ok": ok, "detail": detail }));
                 }
                 UserEvent::RebindHotkeys => {
                     if let Some(mgr) = &hotkey_manager {
                         let c = service.config();
-                        mgr.rebind(c.hotkey_toggle, c.hotkey_release);
+                        if let Err(error) = mgr.rebind(c.hotkey_toggle, c.hotkey_release) {
+                            let msg = format!("无法更新快捷键: {error}");
+                            service.push_log("WARN", &msg);
+                            dashboard.notify("__onToast", msg);
+                        }
                     }
                 }
                 UserEvent::Hotkey(action) => {
@@ -363,8 +404,12 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
                             let _ = p.send_event(UserEvent::Toast(res.message));
                         });
                     }
-                    MENU_ID_MODE_OFF => spawn_mode_switch(&rt, &service, &proxy, ListeningMode::Off),
-                    MENU_ID_MODE_ANC => spawn_mode_switch(&rt, &service, &proxy, ListeningMode::Anc),
+                    MENU_ID_MODE_OFF => {
+                        spawn_mode_switch(&rt, &service, &proxy, ListeningMode::Off)
+                    }
+                    MENU_ID_MODE_ANC => {
+                        spawn_mode_switch(&rt, &service, &proxy, ListeningMode::Anc)
+                    }
                     MENU_ID_MODE_TRANSPARENCY => {
                         spawn_mode_switch(&rt, &service, &proxy, ListeningMode::Transparency)
                     }
@@ -372,34 +417,23 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
                         spawn_mode_switch(&rt, &service, &proxy, ListeningMode::Adaptive)
                     }
                     MENU_ID_OPEN_DASHBOARD => {
-                        push_dashboard_state(&dashboard_webview, &service);
-                        dashboard_window.set_visible(true);
-                        dashboard_window.set_focus();
+                        let _ = proxy.send_event(UserEvent::OpenDashboard);
                     }
                     MENU_ID_PREVIEW_POPUP => {
                         service.trigger_preview_popup();
                     }
                     MENU_ID_AUTOSTART => {
-                        let next = !autostart::is_autostart_enabled();
-                        match autostart::set_autostart_enabled(next) {
-                            Ok(()) => {
-                                let mut c = service.config();
-                                c.launch_at_startup = next;
-                                let _ = service.update_config(c);
-                                let _ = proxy.send_event(UserEvent::Toast(if next {
-                                    "已开启开机自启".to_string()
-                                } else {
-                                    "已关闭开机自启".to_string()
-                                }));
-                            }
+                        let mut cfg = service.config();
+                        cfg.launch_at_startup = !autostart::is_autostart_enabled();
+                        let message = match save_settings(&service, cfg) {
+                            Ok(saved) if saved.launch_at_startup => "已开启开机自启".into(),
+                            Ok(_) => "已关闭开机自启".into(),
                             Err(e) => {
-                                service.push_log("WARN", format!("修改开机自启失败: {}", e));
-                                let _ = proxy.send_event(UserEvent::Toast(format!(
-                                    "修改开机自启失败: {}",
-                                    e
-                                )));
+                                service.push_log("WARN", format!("修改开机自启失败: {e}"));
+                                format!("修改开机自启失败: {e}")
                             }
-                        }
+                        };
+                        dashboard.notify("__onToast", message);
                     }
                     MENU_ID_QUIT => {
                         if let Ok(mut guard) = http_handle.lock() {
@@ -411,92 +445,76 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
                     }
                     _ => {}
                 },
-                UserEvent::IpcMessage(raw) => {
-                    if let Ok(msg) = serde_json::from_str::<IpcPayload>(&raw) {
-                        match msg.action.as_str() {
-                            "request_state" => {
-                                push_dashboard_state(&dashboard_webview, &service);
-                            }
-                            "hide_popup" => {
+                UserEvent::IpcMessage(page, raw) => {
+                    match page.parse(&raw) {
+                        Ok(Action::RequestState) => {
+                            dashboard.ready = true;
+                            if dashboard_window.is_visible() {dashboard.sync(&service, true);}
+                        }
+                        Ok(Action::PopupReady) => {
+                            popup.ready = true;
+                            if popup_window.is_visible() {popup.sync(&service, true);}
+                        }
+                        Ok(Action::HidePopup) => popup_window.set_visible(false),
+                        Ok(Action::OpenBluetoothSettings) => {
+                            use windows::core::w;
+                            use windows::Win32::UI::Shell::ShellExecuteW;
+                            use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+                            // SAFETY: fixed OS settings URI and verb, no user-supplied parameters.
+                            let result = unsafe {
+                                ShellExecuteW(None, w!("open"), w!("ms-settings:bluetooth"), None, None, SW_SHOWNORMAL)
+                            };
+                            if result.0 as usize <= 32 {
+                                let view = if page == Page::Popup { &popup } else { &dashboard };
+                                view.notify("__onSwitchResult", serde_json::json!({"ok":false, "message":"请手动打开 Windows 蓝牙设置"}));
+                            } else if page == Page::Popup {
+                                popup.notify("__dismissPopup", ());
                                 popup_window.set_visible(false);
                             }
-                            "open_dashboard" => {
-                                push_dashboard_state(&dashboard_webview, &service);
-                                dashboard_window.set_visible(true);
-                                dashboard_window.set_focus();
+                        }
+                        Ok(Action::PreviewPopup) => service.trigger_preview_popup(),
+                        Ok(Action::Refresh) => {
+                            let svc = service.clone();
+                            let p = proxy.clone();
+                            rt.spawn_blocking(move || {
+                                svc.refresh_bluetooth_state();
+                                let _ = p.send_event(UserEvent::Refreshed);
+                            });
+                        }
+                        Ok(action @ (Action::Connect | Action::Release)) => {
+                            let svc = service.clone();
+                            let p = proxy.clone();
+                            rt.spawn_blocking(move || {
+                                let result = if matches!(action, Action::Connect) {svc.connect()} else {svc.release()};
+                                let _ = p.send_event(UserEvent::SwitchDone(page, result));
+                            });
+                        }
+                        Ok(Action::SetMode{mode}) => {
+                            if mode != ListeningMode::Unknown {
+                                spawn_mode_switch(&rt, &service, &proxy, mode);
+                            } else {
+                                dashboard.notify("__onToast", "不支持此模式");
                             }
-                            "preview_popup" => {
-                                service.trigger_preview_popup();
+                        }
+                        Ok(Action::RegenerateToken) => match service.regenerate_token() {
+                            Ok(_) => dashboard.notify("__onToast", "已生成新 API Token"),
+                            Err(e) => dashboard.notify("__onToast", format!("重置 Token 失败: {e}")),
+                        }
+                        Ok(Action::TestHttpApi {host}) => spawn_http_self_test(&rt,&service,&proxy,host),
+                        Ok(Action::SaveConfig {config}) => {
+                            let mut current = service.config();
+                            current.launch_at_startup = autostart::is_autostart_enabled();
+                            let result = match config.apply(&current).and_then(|cfg| save_settings(&service, cfg)) {
+                                Ok(saved) => serde_json::json!({"ok":true, "config":saved}),
+                                Err(e) => serde_json::json!({"ok":false,"message":format!("保存失败，{e}")}),
+                            };
+                            dashboard.notify("__onConfigResult", result);
+                        }
+                        Err(e) => {
+                            tracing::warn!(?page, "Invalid WebView action: {e}");
+                            if page == Page::Dashboard {
+                                dashboard.notify("__onConfigResult", serde_json::json!({"ok":false, "message":"请求无效，请检查设置"}));
                             }
-                            "refresh" => {
-                                let svc = service.clone();
-                                let p = proxy.clone();
-                                rt.spawn_blocking(move || {
-                                    svc.refresh_bluetooth_state();
-                                    let _ = p.send_event(UserEvent::Toast("已刷新蓝牙状态".to_string()));
-                                });
-                            }
-                            "connect" => {
-                                let svc = service.clone();
-                                let p = proxy.clone();
-                                rt.spawn_blocking(move || {
-                                    let res = svc.connect();
-                                    let _ = p.send_event(UserEvent::Toast(res.message));
-                                });
-                            }
-                            "release" => {
-                                let svc = service.clone();
-                                let p = proxy.clone();
-                                rt.spawn_blocking(move || {
-                                    let res = svc.release();
-                                    let _ = p.send_event(UserEvent::Toast(res.message));
-                                });
-                            }
-                            "set_mode" => {
-                                if let Some(mode_str) = msg.mode {
-                                    if let Some(mode) = ListeningMode::from_api_str(&mode_str) {
-                                        spawn_mode_switch(&rt, &service, &proxy, mode);
-                                    }
-                                }
-                            }
-                            "regenerate_token" => match service.regenerate_token() {
-                                Ok(_) => {
-                                    let _ = proxy
-                                        .send_event(UserEvent::Toast("已生成新 API Token".to_string()));
-                                }
-                                Err(e) => {
-                                    let _ = proxy
-                                        .send_event(UserEvent::Toast(format!("重置 Token 失败: {}", e)));
-                                }
-                            },
-                            "test_http_api" => {
-                                spawn_http_self_test(&rt, &service, &proxy, msg.host);
-                            }
-                            "save_config" => {
-                                if let Some(new_cfg) = msg.config {
-                                    let want_auto = new_cfg.launch_at_startup;
-                                    let cur_auto = autostart::is_autostart_enabled();
-                                    if want_auto != cur_auto {
-                                        if let Err(e) = autostart::set_autostart_enabled(want_auto) {
-                                            service.push_log(
-                                                "WARN",
-                                                format!("更新开机自启失败: {}", e),
-                                            );
-                                        }
-                                    }
-                                    match service.update_config(new_cfg) {
-                                        Ok(_) => {
-                                            let _ = proxy
-                                                .send_event(UserEvent::Toast("设置已保存并生效".to_string()));
-                                        }
-                                        Err(e) => {
-                                            let _ = proxy
-                                                .send_event(UserEvent::Toast(format!("保存设置失败: {}", e)));
-                                        }
-                                    }
-                                }
-                            }
-                            _ => {}
                         }
                     }
                 }
@@ -504,6 +522,21 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
             _ => {}
         }
     });
+}
+
+fn save_settings(service: &AppService, cfg: AppConfig) -> Result<AppConfig> {
+    let old = autostart::is_autostart_enabled();
+    let changed = old != cfg.launch_at_startup;
+    if changed {
+        autostart::set_autostart_enabled(cfg.launch_at_startup)?;
+    }
+    let result = service.update_config(cfg);
+    if changed && result.is_err() {
+        if let Err(error) = autostart::set_autostart_enabled(old) {
+            service.push_log("WARN", format!("还原开机自启失败: {error}"));
+        }
+    }
+    result
 }
 
 fn spawn_mode_switch(

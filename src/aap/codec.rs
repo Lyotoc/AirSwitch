@@ -20,9 +20,8 @@ pub const AAP_HANDSHAKE_PACKET: [u8; 16] = [
 ];
 
 /// AAP packet requesting feature notifications (battery, ear detection, listening mode changes).
-pub const AAP_REQUEST_NOTIFICATIONS_PACKET: [u8; 10] = [
-    0x04, 0x00, 0x04, 0x00, 0x0F, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
-];
+pub const AAP_REQUEST_NOTIFICATIONS_PACKET: [u8; 10] =
+    [0x04, 0x00, 0x04, 0x00, 0x0F, 0x00, 0xFF, 0xFF, 0xFF, 0xFF];
 
 /// AAP packet enabling newer AirPods features (Adaptive Audio / Conversational Awareness telemetry).
 pub const AAP_SET_FEATURE_FLAGS_PACKET: [u8; 12] = [

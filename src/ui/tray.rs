@@ -16,6 +16,7 @@ pub const MENU_ID_AUTOSTART: &str = "toggle_autostart";
 pub const MENU_ID_QUIT: &str = "quit";
 
 pub struct TrayController {
+    icon_state: IconState,
     pub tray: TrayIcon,
     pub status_item: MenuItem,
     pub autostart_item: CheckMenuItem,
@@ -38,8 +39,7 @@ impl TrayController {
         let mode_off_item = MenuItem::with_id(MENU_ID_MODE_OFF, "关闭", true, None);
         let mode_anc_item = MenuItem::with_id(MENU_ID_MODE_ANC, "主动降噪 (ANC)", true, None);
         let mode_trans_item = MenuItem::with_id(MENU_ID_MODE_TRANSPARENCY, "通透模式", true, None);
-        let mode_adaptive_item =
-            MenuItem::with_id(MENU_ID_MODE_ADAPTIVE, "自适应音频", true, None);
+        let mode_adaptive_item = MenuItem::with_id(MENU_ID_MODE_ADAPTIVE, "自适应音频", true, None);
         mode_submenu.append_items(&[
             &mode_off_item,
             &mode_anc_item,
@@ -68,14 +68,15 @@ impl TrayController {
             &quit_item,
         ])?;
 
-        let icon = render_tray_icon(snapshot.connected, min_pod_battery(snapshot));
+        let icon_state = IconState::current(snapshot);
         let tray = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_tooltip(format_tooltip(snapshot))
-            .with_icon(icon)
+            .with_icon(icon_state.render())
             .build()?;
 
-        let ctrl = Self {
+        let mut ctrl = Self {
+            icon_state,
             tray,
             status_item,
             autostart_item,
@@ -88,7 +89,7 @@ impl TrayController {
         Ok(ctrl)
     }
 
-    pub fn refresh(&self, snapshot: &DeviceStatusSnapshot, autostart_enabled: bool) {
+    pub fn refresh(&mut self, snapshot: &DeviceStatusSnapshot, autostart_enabled: bool) {
         self.status_item.set_text(format_header(snapshot));
         self.autostart_item.set_checked(autostart_enabled);
 
@@ -101,19 +102,27 @@ impl TrayController {
             .map(|c| c.supports_adaptive)
             .unwrap_or(true);
 
-        self.mode_off_item.set_enabled(supports_anc);
-        self.mode_anc_item.set_enabled(supports_anc);
-        self.mode_trans_item.set_enabled(supports_anc);
-        self.mode_adaptive_item.set_enabled(supports_adaptive);
+        let available = snapshot.connected && snapshot.aap.can_control_on_host;
+        self.mode_off_item.set_enabled(available && supports_anc);
+        self.mode_anc_item.set_enabled(available && supports_anc);
+        self.mode_trans_item.set_enabled(
+            available
+                && snapshot
+                    .capabilities
+                    .is_none_or(|c| c.supports_transparency),
+        );
+        self.mode_adaptive_item
+            .set_enabled(available && supports_adaptive);
 
         let mark = |m: ListeningMode, label: &str| {
-            if snapshot.listening_mode == m {
+            if available && snapshot.listening_mode == m {
                 format!("● {}", label)
             } else {
                 label.to_string()
             }
         };
-        self.mode_off_item.set_text(mark(ListeningMode::Off, "关闭"));
+        self.mode_off_item
+            .set_text(mark(ListeningMode::Off, "关闭"));
         self.mode_anc_item
             .set_text(mark(ListeningMode::Anc, "主动降噪 (ANC)"));
         self.mode_trans_item
@@ -122,14 +131,19 @@ impl TrayController {
             .set_text(mark(ListeningMode::Adaptive, "自适应音频"));
 
         let _ = self.tray.set_tooltip(Some(format_tooltip(snapshot)));
-        let _ = self
-            .tray
-            .set_icon(Some(render_tray_icon(snapshot.connected, min_pod_battery(snapshot))));
+        let next = IconState::current(snapshot);
+        if self.icon_state != next && self.tray.set_icon(Some(next.render())).is_ok() {
+            self.icon_state = next;
+        }
     }
 }
 
 fn format_header(snap: &DeviceStatusSnapshot) -> String {
-    let conn = if snap.connected { "已连接" } else { "未连接" };
+    let conn = if snap.connected {
+        "已连接"
+    } else {
+        "未连接"
+    };
     let name = if snap.model.is_some() {
         &snap.model_display_name
     } else {
@@ -139,7 +153,11 @@ fn format_header(snap: &DeviceStatusSnapshot) -> String {
 }
 
 fn format_tooltip(snap: &DeviceStatusSnapshot) -> String {
-    let conn = if snap.connected { "已连接" } else { "已断开/待机" };
+    let conn = if snap.connected {
+        "已连接"
+    } else {
+        "已断开/待机"
+    };
     let fmt_bat = |lvl: Option<u8>, chg: bool| -> String {
         match lvl {
             Some(v) if chg => format!("{}%⚡", v),
@@ -165,11 +183,35 @@ fn min_pod_battery(snap: &DeviceStatusSnapshot) -> Option<u8> {
     }
 }
 
-/// Render an Apple SF-Symbol-style Windows system tray icon (64x64 supersampled RGBA)
-/// adapting to Light/Dark taskbar and reflecting connection status & battery level.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+struct IconState {
+    connected: bool,
+    battery: Option<u8>,
+    light: bool,
+}
+
+impl IconState {
+    fn current(snapshot: &DeviceStatusSnapshot) -> Self {
+        Self {
+            connected: snapshot.connected,
+            battery: min_pod_battery(snapshot),
+            light: crate::ui::icons::is_windows_taskbar_light(),
+        }
+    }
+
+    fn render(self) -> Icon {
+        const SIZE: u32 = 64;
+        let rgba =
+            crate::ui::icons::render_tray_icon_rgba(SIZE, self.connected, self.battery, self.light);
+        Icon::from_rgba(rgba, SIZE, SIZE).expect("valid 64x64 RGBA tray icon")
+    }
+}
+
 pub fn render_tray_icon(connected: bool, battery_pct: Option<u8>) -> Icon {
-    const SIZE: u32 = 64;
-    let light_taskbar = crate::ui::icons::is_windows_taskbar_light();
-    let rgba = crate::ui::icons::render_tray_icon_rgba(SIZE, connected, battery_pct, light_taskbar);
-    Icon::from_rgba(rgba, SIZE, SIZE).expect("valid 64x64 RGBA tray icon")
+    IconState {
+        connected,
+        battery: battery_pct,
+        light: crate::ui::icons::is_windows_taskbar_light(),
+    }
+    .render()
 }

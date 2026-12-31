@@ -1,206 +1,193 @@
-# AirSwitch (Windows + iPhone)
+# AirSwitch
 
-[![License: MIT-NC](https://img.shields.io/badge/License-MIT--NC-blue.svg)](./LICENSE)
-[![Platform: Windows 10/11](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](#环境要求)
-[![Built with Rust](https://img.shields.io/badge/Built%20with-Rust-orange.svg)](#构建运行与单元测试)
+AirSwitch 是一款运行在 Windows 上的 AirPods 切换工具，连接电脑与 iPhone 之间的使用场景。它可以连接或释放电脑侧蓝牙链路，保留蓝牙配对信息，并通过局域网接口配合 iPhone 快捷指令完成切回手机。
 
-一款面向 **Windows 10/11 电脑 + iPhone**、重点适配 **AirPods 3 / AirPods 4 / AirPods 4 (主动降噪版)** 的苹果风格无缝音频切换桌面软件。
+当前版本重点适配 AirPods 3、AirPods 4 和 AirPods 4 主动降噪版。
 
-> **技术选型**：使用 **Rust** 原生构建（官方 Microsoft `windows` WinRT / Win32 / CoreAudio 绑定 + 系统内置 Edge WebView2 `tao`/`wry` 界面 + `tray-icon` 动态托盘 + `axum` 局域网 HTTP 服务），不依赖 .NET Runtime 或闭源付费驱动。
-
----
-
-## 界面预览
+## 视觉与交互
 
 <table>
   <tr>
     <td align="center" width="52%">
-      <img src="./docs/preview-dashboard.png" alt="主控制面板预览" width="340" /><br/>
-      <sub>苹果风格主控制面板（连接状态、环形电量、噪声控制）</sub>
+      <img src="./docs/preview-dashboard.png" alt="AirSwitch 主面板" width="340" /><br/>
+      <sub>设备状态、电量和噪声控制</sub>
     </td>
     <td align="center" width="48%">
-      <img src="./docs/preview-popup.png" alt="靠近开盖弹窗预览" width="300" /><br/>
-      <sub>靠近 / 开盖透明悬浮弹窗（含耳机仓开盖与双耳探出动效）</sub>
+      <img src="./docs/preview-popup.png" alt="AirSwitch 靠近弹窗" width="300" /><br/>
+      <sub>靠近弹窗最终画面</sub>
       <br/><br/>
-      <img src="./docs/preview-icons.png" alt="应用图标与托盘图标预览" width="300" /><br/>
-      <sub>macOS 风格应用图标 &amp; 深浅色任务栏自适应托盘图标</sub>
+      <img src="./docs/preview-icons.png" alt="AirSwitch 图标" width="300" /><br/>
+      <sub>应用图标与托盘图标</sub>
     </td>
   </tr>
 </table>
 
-> 以上预览图均由模拟数据渲染，不包含任何真实设备 MAC、IP 或个人隐私信息。
+界面使用 Windows WebView2 渲染，预览图使用模拟设备数据生成。玻璃材质的层级和可读性参考 [Apple 材质设计指南](https://developer.apple.com/design/human-interface-guidelines/materials)。靠近弹窗的交互节奏参考 [AirPods 靠近 iPhone 的配对流程](https://support.apple.com/zh-cn/104989)。耳机和充电盒图像是项目原创三维渲染资源。
 
----
+不同型号目前共用同一套立体动画。型号名称、能力、电量、佩戴、充电和开盖状态会按 BLE 数据更新，动画外形暂以 AirPods 4 风格场景为统一视觉。
 
-## 核心功能
+## 直接运行
 
-1. **苹果风格托盘常驻 & 全局快捷键一键切换**
-   - **自适应 SF-Symbol 托盘图标**：根据 Windows 任务栏深浅色自动切换纯白 / 石墨黑 AirPods 轮廓剪影；已连接时右下角显示精致圆点（电量正常为苹果绿、≤30% 琥珀黄、≤15% 珊瑚红），悬停查看左/右/盒电量摘要。
-   - **全局快捷键**（可在偏好设置中自定义并即时生效）：
-     - `Ctrl + Alt + A`：智能切换连接 / 释放
-     - `Ctrl + Alt + S`：极速释放电脑蓝牙链路，切回 iPhone
-   - **不断配对的极速释放**：优先通过 `IOCTL_BTH_DISCONNECT_DEVICE` 断开 ACL 链路，必要时回退至 `BluetoothSetServiceState` 停用 A2DP/HFP 服务，**绝不删除蓝牙配对**；重连时自动恢复音频服务并调用 CoreAudio `IPolicyConfig` 将 AirPods（优先 A2DP 立体声）设为 Windows 默认输出。
+仓库已生成 Windows x86_64 Release 包。
 
-2. **iPhone 快捷指令局域网秒切（内置 HTTP API）**
-   - 内置轻量局域网 HTTP 服务（默认端口 `17321`，支持开关与端口自定义）。
-   - 首次运行自动生成 32 位随机 URL 安全 Token（支持一键重置），兼容 `Authorization: Bearer <token>` 与查询参数 `?token=<token>`。
-   - 接口清单：
-     - `GET /api/status`：返回连接状态、硬件识别型号、能力标志、左/右/盒电量、充电/入耳/开盖状态、当前降噪模式、AAP 通道状态、版本号。
-     - `POST /api/release`（兼容 `GET /api/release`）：极速释放电脑端 AirPods，返回操作结果与耗时（ms）。
-     - `POST /api/connect`（兼容 `GET /api/connect`）：触发电脑端连接 AirPods 并设为默认输出。
-     - `POST /api/mode`：Body 为 `{"mode":"anc|transparency|adaptive|off"}`，切换聆听模式（不支持或系统受限时诚实返回明确错误码与说明）。
+~~~text
+target/verified/AirSwitch-Windows-x86_64.zip
+~~~
 
-3. **精准型号识别、防串台过滤 & 开盖动效弹窗**
-   - **Windows PnP 权威型号识别**：直接读取系统蓝牙设备树 `VID&0001004C_PID&XXXX`（如 `0x201B` → AirPods 4 主动降噪版、`0x2019` → AirPods 4 标准版、`0x2013` → AirPods 3），启动即准确识别型号。
-   - **多人环境防串台**：在自动模式下按已配对硬件型号与近距离 RSSI 过滤 BLE 广播（Apple `0x004C / 0x07`），避免办公环境下旁人耳机广播覆盖你的电量或触发误弹窗；亦支持在偏好设置中手动锁定型号。
-   - **仿 iOS 开盖悬浮弹窗**：检测到开盖时自动在屏幕右下角弹出无边框透明大圆角卡片，每次展示完整播放**耳机仓翻盖 + 双耳探出**动效，支持防抖冷却、RSSI 阈值、悬停暂停倒计时与手动预览。
+解压后运行 airswitch.exe。airswitch.exe 必须和同目录的 WebView2Loader.dll 放在一起。
 
-4. **AAP 降噪协议封装与诚实降级**
-   - 封装 **Apple Accessory Protocol (AAP, L2CAP PSM `0x1001`)** 握手与聆听模式编解码及 `AapTransport` 抽象边界。
-   - 自动区分 **AirPods 3 / AirPods 4 标准版**（无降噪硬件）与 **AirPods 4 (主动降噪版)** 等机型；当本机未安装内核级 AAP 驱动导致 Windows 原生蓝牙栈拒绝用户态 L2CAP（`WSA 10050`）时，界面与接口会如实提示，绝不伪造切换成功。
+也可以直接运行以下文件。
 
-5. **配置持久化与开机自启**
-   - 配置自动保存于 `%APPDATA%\AirSwitch\config.json`，支持热更新生效。
-   - 开机自启默认**关闭**，仅在用户主动开启时写入当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`（带 `--minimized` 参数静默常驻托盘）。
+~~~text
+target/verified/release/airswitch.exe
+~~~
 
----
+运行条件是 Windows 10 或 Windows 11，并安装 WebView2 Runtime。程序不会自动启用开机自启，也不会自动修改 Windows 防火墙。
 
-## 目录结构
+常用参数如下。
 
-```text
-airswitch/
-├── Cargo.toml                  # Rust 工程配置（MIT-NC 协议）
-├── LICENSE                     # MIT-NC 非商用许可证
-├── build.rs                    # 嵌入 Windows 多分辨率应用图标 & 复制 WebView2Loader.dll
-├── README.md                   # 项目说明与 iPhone 快捷指令配置指南
-├── assets/
-│   ├── app-icon.ico            # 多分辨率 Windows 应用图标（16–256px）
-│   ├── app-icon.svg            # 应用图标矢量源文件
-│   └── app.rc                  # Windows 资源脚本
-├── docs/                       # 预览图（纯模拟数据渲染，无隐私信息）
-├── examples/
-│   └── gen_icons.rs            # 重新生成多分辨率 .ico 图标的工具示例
-├── ui/
-│   ├── dashboard.html          # 苹果风格主控制面板与偏好设置界面
-│   └── popup.html              # 透明悬浮靠近弹窗（含耳机仓开盖动效）
-├── src/
-│   ├── main.rs                 # Windows 桌面程序入口
-│   ├── lib.rs                  # 库导出（供单元测试与集成测试调用）
-│   ├── model.rs                # 型号定义、PnP PID 映射、能力矩阵与状态快照
-│   ├── config.rs               # config.json 持久化、随机 Token、局域网 IP、防火墙参考命令
-│   ├── popup_debounce.rs       # 靠近开盖弹窗防抖、冷却与 RSSI 过滤状态机
-│   ├── hotkey.rs               # 全局快捷键解析与 Win32 RegisterHotKey 管理器
-│   ├── autostart.rs            # HKCU Run 开机自启读写（仅用户手动触发）
-│   ├── http_api.rs             # Axum 局域网 HTTP 服务与 Token 鉴权中间件
-│   ├── service.rs              # 核心业务编排（蓝牙/BLE 防串台/AAP/热更新/日志）
-│   ├── ble/
-│   │   ├── parser.rs           # Apple 0x004C / 0x07 BLE 广播解析与翻转位处理
-│   │   └── watcher.rs          # WinRT BluetoothLEAdvertisementWatcher 适配器
-│   ├── aap/
-│   │   ├── codec.rs            # AAP L2CAP PSM 0x1001 握手与降噪/通透帧编解码
-│   │   └── transport.rs        # AapTransport 抽象边界 + Windows AAP 通道探测适配器
-│   ├── bluetooth/
-│   │   ├── controller.rs       # BluetoothController 抽象边界 + Mock 实现
-│   │   ├── windows_bt.rs       # Windows 经典蓝牙枚举、PnP 型号查询、不断配对极速释放与重连
-│   │   └── audio.rs            # Windows CoreAudio 默认输出查询与 IPolicyConfig 切换
-│   └── ui/
-│       ├── icons.rs            # 4×4 超采样 SDF 应用图标与自适应托盘图标渲染器
-│       ├── tray.rs             # 系统托盘图标与右键菜单管理
-│       └── app.rs              # tao + wry 双窗口（主面板 + 透明弹窗）与 IPC 桥接
-└── tests/
-    └── core_tests.rs           # BLE / PnP / 防串台 / AAP / HTTP API / 配置 / 防抖 / 热键测试
-```
+~~~powershell
+.\airswitch.exe
+.\airswitch.exe --minimized
+.\airswitch.exe --check-runtime
+~~~
 
----
+--minimized 会启动后收起到托盘。--check-runtime 只检查 WebView2 是否可加载，不会读取配置、注册快捷键或连接蓝牙。
 
-## 构建、运行与单元测试
+## 第一次使用
+
+1. 在 Windows 蓝牙设置中配对 AirPods。设备页的「打开蓝牙设置」按钮可以直接进入系统设置。
+2. 回到 AirSwitch，点击刷新。多副耳机可以在「偏好设置」中指定目标设备。
+3. 点击「连接到此电脑」。默认会尝试将 AirPods 设为 Windows 默认播放输出。
+4. 点击「断开此电脑」释放电脑侧链路。该操作保留蓝牙配对信息，方便 iPhone 重新接管。
+5. 如果系统连接状态更新较慢，可以点击「强制断开」重试。
+
+## 主面板和靠近弹窗
+
+主面板包含设备连接状态、左右耳和充电盒电量、RSSI、噪声控制状态，以及快捷指令和偏好设置。
+
+靠近弹窗支持以下行为。
+
+- 盒体转正、盒盖打开、双耳升起并分列展示
+- 左耳、右耳和充电盒分别显示电量与状态
+- 鼠标悬停或键盘操作时暂停自动收起倒计时
+- Esc 关闭弹窗
+- 系统启用减少动态效果时直接显示最终画面
+- 普通电量更新不会重新播放入场动画
+
+默认快捷键如下。
+
+| 操作 | 快捷键或入口 |
+| --- | --- |
+| 连接或断开电脑 | Ctrl + Alt + A |
+| 释放电脑侧链路 | Ctrl + Alt + S |
+| 打开主面板 | 左键点击托盘图标 |
+| 预览靠近弹窗 | 设备页、偏好设置或托盘菜单 |
+| 查看日志 | 偏好设置 → 诊断与日志 |
+
+开关和外观设置会立即保存。文本和数字输入会先形成草稿，点击「保存」后才写入配置。「取消」会恢复上一次保存的值。
+
+## iPhone 快捷指令
+
+让 iPhone 与电脑连接到同一个可信局域网。
+
+1. 打开 AirSwitch 的「快捷指令」页。
+2. 启用局域网接口，选择 iPhone 可以访问的电脑 IPv4 地址。
+3. 点击「测试」，确认电脑端服务和 Token 正常。
+4. 复制「切回手机」地址到 iPhone 快捷指令。
+5. 添加「获取 URL 内容」，请求该地址。
+6. 添加「设定播放目的地」，选择 AirPods。
+
+如果使用 Bearer 头模式，在请求头中加入 Authorization，值为 Bearer 加上 Token。令牌默认隐藏，复制按钮仍会复制完整值。重置令牌后，需要同步更新已有快捷指令。
+
+默认端口是 17321。应用不会自动修改防火墙。手机访问超时时，可以在快捷指令页复制与当前端口匹配的 PowerShell 命令，并以管理员身份按需执行。
+
+### HTTP API
+
+| 方法与路径 | 作用 |
+| --- | --- |
+| GET /api/status | 查询连接、型号、电量、佩戴、充电、开盖和噪声控制状态 |
+| GET 或 POST /api/connect | 连接电脑，按配置决定是否切换默认音频输出 |
+| GET 或 POST /api/release | 释放电脑侧链路并保留配对 |
+| POST /api/mode | 切换 anc、transparency、adaptive 或 off |
+
+鉴权支持 Authorization Bearer Token，也支持 URL 查询参数 token。
+
+## 设备、电量与噪声控制
+
+- BLE 电量以 10% 为步进
+- 「—」表示设备没有上报电量
+- 0% 表示设备明确上报没电
+- 自动模式结合 Windows PnP 型号、信号强度和开盖冷却过滤附近广播
+- AirPods 3 和 AirPods 4 标准版不支持降噪模式
+- AirPods 4 主动降噪版还需要主机允许 AAP L2CAP 通道
+
+Windows 原生蓝牙栈可能拒绝用户态 AAP L2CAP 连接。遇到这种情况，界面会显示「Windows 受限」，API 会返回明确错误，程序不会伪造模式切换成功。
+
+## 从源码构建
 
 ### 环境要求
-- Windows 10 (1903+) 或 Windows 11（内置 Edge WebView2）
-- Rust 工具链（`cargo` / `rustc`）
 
-### 常用命令
+- Windows 10 或 Windows 11
+- WebView2 Runtime
+- Rust stable toolchain
+- rustfmt 和 clippy
 
-```powershell
-# 1. 运行全部单元测试与 HTTP API 集成测试（无需真实蓝牙硬件）
-cargo test
+常规构建不需要 Python、Node.js 或外部图片服务。
 
-# 2. 开发模式运行
-cargo run
+~~~powershell
+cargo run --locked
+cargo build --release --locked
+~~~
 
-# 3. 编译 Release 可执行程序（自动嵌入应用图标；GNU 工具链会自动复制 WebView2Loader.dll 到同目录）
-cargo build --release
+Release 构建会生成 airswitch.exe。GNU 工具链还需要同目录的 WebView2Loader.dll。
 
-# 4. 启动编译产物（可选 --minimized 静默启动到托盘）
-#    如需拷贝到其他文件夹运行，请将 target\release\airswitch.exe 与同目录 WebView2Loader.dll 一起复制
-.\target\release\airswitch.exe
-.\target\release\airswitch.exe --minimized
-```
+生成可分发压缩包并检查解压后的运行时。
 
----
+~~~powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
+~~~
 
-## 托盘与全局快捷键说明
+## 自动验收
 
-| 操作 | 默认快捷键 / 入口 | 说明 |
-|------|------------------|------|
-| 切换连接 / 释放 | `Ctrl + Alt + A` | 未连接时连接电脑并设为默认输出；已连接时极速释放给 iPhone |
-| 极速释放切回手机 | `Ctrl + Alt + S` | 立即断开电脑端蓝牙音频/ACL 链路，保留配对 |
-| 打开主面板与设置 | 左键单击托盘图标 / 右键菜单 | 查看电量、复制快捷指令链接、修改热键与弹窗参数 |
-| 预览靠近弹窗 | 主面板按钮 / 托盘右键菜单 | 预览仿 Apple 开盖动效弹窗 |
+运行完整硬检查。
 
----
+~~~powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1
+~~~
 
-## iPhone 快捷指令（Shortcuts）配置步骤
+检查内容包含以下项目。
 
-在电脑端打开 **AirSwitch → 快捷指令**，确保已启用局域网接口，选择与 iPhone 同一 Wi-Fi 网段的电脑局域网 IP（例如 `192.168.1.100`），一键复制「切回手机」调用地址。
+- cargo fmt 和 cargo clippy -D warnings
+- 25 项 Rust 测试
+- 真实 WebView2 页面、交互和多尺寸布局
+- 64 帧动画的像素边界与透明边缘
+- 重复和混合 BLE 广播基准
+- IPC 动作类型、权限和配置范围
+- git diff --check
 
-### 1. 创建「AirPods 切回手机」快捷指令
-打开 iPhone 自带 **快捷指令（Shortcuts）**，新建快捷指令，按顺序添加 **3 个动作**：
+当前 Release 基准中，重复广播的下游提交从 100,000 次降到 1 次，混合广播从 100,000 次降到 500 次。该数字衡量模拟 BLE 读数到 UI 下游的处理路径，不代表真实蓝牙连接或 iPhone 接管的端到端速度。
 
-1. **获取 URL 内容（Get Contents of URL）**
-   - URL：粘贴电脑端复制的 `http://<电脑IP>:17321/api/release?token=<你的Token>`
-   - 方法：`POST`（或 `GET`，接口均已兼容）
-   - （可选更安全写法：URL 不带 `?token=`，在头部添加 `Authorization`，值为 `Bearer <你的Token>`）
-2. **等待（Wait）**
-   - 等待 `0.4~1` 秒（若 iOS 仅允许整数秒，可直接进入下一步；HTTP 往返与 Windows 释链通常在 `150~350ms` 完成，若偶发未抢到再加 `等待 1 秒`）。
-3. **设定播放目的地（Set Playback Destination）**
-   - 选择你的 **AirPods**。
+更多不变量、反例和可复现口径见 [docs/engineering-checklist.md](./docs/engineering-checklist.md)。需要真实耳机、真实 iPhone 或特定驱动才能完成的项目见 [IMPOSSIBLE.md](./IMPOSSIBLE.md)。
 
-### 2. 推荐触发方式
-- **操作按钮（iPhone 15 Pro / 16 系列）**：设置 → 操作按钮 → 快捷指令 → 选择「AirPods 切回手机」。
-- **轻点背面**：设置 → 辅助功能 → 触控 → 轻点背面 → 选择「AirPods 切回手机」。
-- **桌面 / 控制中心 / 锁屏小组件**：一键点击秒切。
-- **App 自动化**：快捷指令 → 自动化 → 「App」→ 勾选常用影音/社交 App → 选择「立即运行」→ 运行「AirPods 切回手机」。
+## 项目结构
 
----
-
-## 局域网访问与 Windows 防火墙放行
-
-> **安全说明**：本程序**不会**静默修改你的 Windows 防火墙配置。若同局域网下的 iPhone 访问超时，请按需以**管理员身份**打开 PowerShell 执行以下命令（端口号请与设置中保持一致，默认 `17321`）：
-
-```powershell
-# 放行专用网络（家庭/办公 Wi-Fi）TCP 17321 入站
-New-NetFirewallRule -DisplayName "AirSwitch LAN API" -Direction Inbound -Protocol TCP -LocalPort 17321 -Profile Private -Action Allow
-
-# 如需撤销规则：
-Remove-NetFirewallRule -DisplayName "AirSwitch LAN API"
-```
-
----
-
-## 已知限制与说明
-
-1. **AirPods 3 / AirPods 4 / AirPods 4 ANC 差异**
-   - **AirPods 3 (`0x1320` / PnP `0x2013`)** 与 **AirPods 4 标准版 (`0x1920` / PnP `0x2019`)** 硬件不支持主动降噪/通透/自适应模式，软件会自动降级隐藏，`/api/mode` 返回 `422 MODEL_UNSUPPORTED`。
-   - **AirPods 4 (主动降噪版) (`0x1B20` / PnP `0x201B`)** 支持 Off / ANC / Transparency / Adaptive。
-2. **Windows 上 AAP 降噪控制（L2CAP PSM `0x1001`）的平台限制**
-   - Windows 10/11 原生用户态蓝牙栈（`BthPort`）不开放经典蓝牙 L2CAP 直连（`connect()` 到 `PSM 0x1001` 会返回 `WSA 10050 / WSAENETDOWN`）。
-   - 本程序已完整封装 AAP 编解码与探测边界，在未安装内核级 AAP 驱动（如 MagicAAP）的常规 Windows 环境下会如实提示「Windows L2CAP 受限」并返回 `501 WINDOWS_L2CAP_UNAVAILABLE`，建议直接长按耳机柄切换降噪模式；电量、靠近弹窗与 Windows/iPhone 无缝切设备功能完全不受影响。
-3. **BLE 电量刷新说明**
-   - Apple BLE 广播电量以 10% 步进上报（`0x0`–`0xA` 对应 `0%`–`100%`，`0x0F` 表示未上报/离线）。双耳佩戴且盒盖关闭时，充电盒电量不广播属 Apple 固件正常行为。
-
----
+~~~text
+src/service.rs              设备状态、BLE 过滤、连接与释放
+src/ui/app.rs               tao、wry、托盘和窗口事件
+src/ui/mod.rs               页面嵌入、IPC 动作和 PopupState
+ui/dashboard.html           主面板、快捷指令和偏好设置
+ui/popup.html               靠近弹窗
+ui/shared.css               两个页面共用的玻璃材质与控件样式
+ui/shared.js                两个页面共用的主题、电池和切换逻辑
+assets/motion.webp          64 帧弹窗动画
+assets/devices.webp         主面板和减少动态效果使用的静帧
+scripts/verify.ps1          提交前硬检查
+scripts/benchmark.ps1       性能基准
+scripts/package.ps1         Release 打包与运行时检查
+IMPOSSIBLE.md               实机验收待办
+~~~
 
 ## License
 
-本项目基于 [MIT Non-Commercial License (MIT-NC)](./LICENSE) 开源，仅限个人及非商业用途，未经版权人书面许可不得用于商业用途或售卖。
+本项目基于 [MIT Non-Commercial License](./LICENSE) 开源，仅限个人及非商业用途。未经版权人书面许可，不得用于商业用途或售卖。

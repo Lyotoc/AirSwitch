@@ -9,6 +9,13 @@ use airswitch::service::AppService;
 use airswitch::ui::app::run_desktop_app;
 
 fn main() -> anyhow::Result<()> {
+    // Packaging smoke test. Load the runtime without touching the user's
+    // configuration, hotkeys, Bluetooth devices, tray or local HTTP port.
+    if std::env::args().any(|arg| arg == "--check-runtime") {
+        wry::webview_version()?;
+        return Ok(());
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()

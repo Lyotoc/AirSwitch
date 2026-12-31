@@ -18,6 +18,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1.0"
+base64 = "0.22"
 axum = { version = "0.8", features = ["json", "query"] }
 chrono = { version = "0.4", features = ["serde"] }
 directories = "6.0"
@@ -26,6 +27,7 @@ rand = "0.9"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"
+tempfile = "3.19"
 tokio = { version = "1.44", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -62,7 +64,12 @@ windows = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[build-dependencies]
+serde_json = "1.0"
+
+[target.'cfg(windows)'.dev-dependencies]
+webview2-com = "0.38"
+
 [dev-dependencies]
-tempfile = "3.19"
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"

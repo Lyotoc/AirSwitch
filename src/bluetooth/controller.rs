@@ -20,8 +20,12 @@ pub trait BluetoothController: Send + Sync {
     fn list_paired_devices(&self) -> Result<Vec<PairedDeviceInfo>>;
 
     /// Connect to the target AirPods by Bluetooth address and optionally switch Windows default audio output.
-    fn connect(&self, target_address: u64, device_name: &str, set_default_audio: bool)
-        -> Result<SwitchResult>;
+    fn connect(
+        &self,
+        target_address: u64,
+        device_name: &str,
+        set_default_audio: bool,
+    ) -> Result<SwitchResult>;
 
     /// Rapidly disconnect AirPods audio/ACL link WITHOUT deleting Bluetooth pairing,
     /// allowing iPhone to seamlessly reclaim the AirPods.
