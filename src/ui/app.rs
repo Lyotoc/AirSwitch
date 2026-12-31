@@ -33,6 +33,7 @@ enum UserEvent {
     ShowPopup,
     OpenDashboard,
     Toast(String),
+    HttpTestResult { ok: bool, detail: String },
     MenuAction(String),
     Hotkey(HotkeyAction),
     IpcMessage(String),
@@ -43,6 +44,7 @@ enum UserEvent {
 struct IpcPayload {
     action: String,
     mode: Option<String>,
+    host: Option<String>,
     config: Option<AppConfig>,
 }
 
@@ -318,6 +320,15 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
                         ));
                     }
                 }
+                UserEvent::HttpTestResult { ok, detail } => {
+                    let payload = serde_json::json!({ "ok": ok, "detail": detail });
+                    if let Ok(json) = serde_json::to_string(&payload) {
+                        let _ = dashboard_webview.evaluate_script(&format!(
+                            "if (window.__onHttpTestResult) window.__onHttpTestResult({});",
+                            json
+                        ));
+                    }
+                }
                 UserEvent::RebindHotkeys => {
                     if let Some(mgr) = &hotkey_manager {
                         let c = service.config();
@@ -458,6 +469,9 @@ pub fn run_desktop_app(service: Arc<AppService>, start_minimized: bool) -> Resul
                                         .send_event(UserEvent::Toast(format!("重置 Token 失败: {}", e)));
                                 }
                             },
+                            "test_http_api" => {
+                                spawn_http_self_test(&rt, &service, &proxy, msg.host);
+                            }
                             "save_config" => {
                                 if let Some(new_cfg) = msg.config {
                                     let want_auto = new_cfg.launch_at_startup;
@@ -550,6 +564,88 @@ fn restart_http_server(
     });
 }
 
+fn spawn_http_self_test(
+    rt: &Arc<tokio::runtime::Runtime>,
+    service: &Arc<AppService>,
+    proxy: &tao::event_loop::EventLoopProxy<UserEvent>,
+    target_host: Option<String>,
+) {
+    let cfg = service.config();
+    let p = proxy.clone();
+    if !cfg.http_enabled {
+        let _ = p.send_event(UserEvent::HttpTestResult {
+            ok: false,
+            detail: "局域网服务未启用".to_string(),
+        });
+        return;
+    }
+
+    let ip: std::net::IpAddr = target_host
+        .as_deref()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+    let addr = std::net::SocketAddr::new(ip, cfg.http_port);
+    let token = cfg.api_token;
+
+    rt.spawn_blocking(move || {
+        use std::io::{Read, Write};
+        use std::net::TcpStream;
+        use std::time::Instant;
+
+        let started = Instant::now();
+        let timeout = Duration::from_millis(1600);
+        let req = format!(
+            "GET /api/status HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {}\r\nConnection: close\r\n\r\n",
+            addr, token
+        );
+
+        let result = (|| -> std::io::Result<(Vec<u8>, usize)> {
+            let mut stream = TcpStream::connect_timeout(&addr, timeout)?;
+            stream.set_read_timeout(Some(timeout))?;
+            stream.set_write_timeout(Some(timeout))?;
+            stream.write_all(req.as_bytes())?;
+            let mut buf = vec![0u8; 4096];
+            let n = stream.read(&mut buf)?;
+            Ok((buf, n))
+        })();
+
+        let elapsed_ms = started.elapsed().as_millis();
+        match result {
+            Ok((buf, n)) if n > 0 => {
+                let text = String::from_utf8_lossy(&buf[..n]);
+                let status_line = text.lines().next().unwrap_or("").trim();
+                let is_ok = status_line.contains(" 200 ") || status_line.ends_with(" 200");
+                let detail = if is_ok {
+                    format!("200 OK · {} ms · {} 鉴权通过", elapsed_ms, ip)
+                } else {
+                    format!("响应异常：{} ({} ms)", status_line, elapsed_ms)
+                };
+                let _ = p.send_event(UserEvent::HttpTestResult { ok: is_ok, detail });
+            }
+            Ok(_) => {
+                let _ = p.send_event(UserEvent::HttpTestResult {
+                    ok: false,
+                    detail: format!("连接 {} 后未收到响应", addr),
+                });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut
+                || e.kind() == std::io::ErrorKind::WouldBlock =>
+            {
+                let _ = p.send_event(UserEvent::HttpTestResult {
+                    ok: false,
+                    detail: format!("访问 {} 超时（请检查端口或防火墙）", addr),
+                });
+            }
+            Err(e) => {
+                let _ = p.send_event(UserEvent::HttpTestResult {
+                    ok: false,
+                    detail: format!("无法连接 {}：{}", addr, e),
+                });
+            }
+        }
+    });
+}
+
 fn build_ui_payload(service: &AppService) -> serde_json::Value {
     let cfg = service.config();
     serde_json::json!({
@@ -557,6 +653,7 @@ fn build_ui_payload(service: &AppService) -> serde_json::Value {
         "config": cfg,
         "lan_ips": list_lan_ipv4_addresses(),
         "firewall_cmd": firewall_hint_command(cfg.http_port),
+        "firewall_remove_cmd": "Remove-NetFirewallRule -DisplayName \"AirSwitch LAN API\"",
         "autostart_enabled": autostart::is_autostart_enabled(),
         "config_path": service.config_path().display().to_string(),
     })

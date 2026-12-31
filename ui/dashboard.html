@@ -724,11 +724,20 @@
   .pill-btn.accent { background: var(--accent-soft); color: var(--accent); }
   .pill-btn.accent:hover { background: rgba(0, 122, 255, 0.20); }
 
+  .group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 15px 2px 6px 12px;
+  }
+  .group-head .group-title { margin: 0; }
+
   .token-val {
     font-family: "SF Mono", Consolas, monospace;
     font-size: 11.5px;
     color: var(--text-secondary);
-    max-width: 150px;
+    max-width: 148px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -737,21 +746,96 @@
 
   .url-preview {
     font-family: "SF Mono", Consolas, monospace;
-    font-size: 11px;
+    font-size: 10.5px;
     color: var(--text-tertiary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 260px;
+    max-width: 270px;
   }
 
-  .recipe-box {
-    padding: 13px 15px;
+  .ep-title-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .method-badge {
+    font-family: "SF Mono", Consolas, monospace;
+    font-size: 9.5px;
+    font-weight: 640;
+    letter-spacing: 0.02em;
+    padding: 1.5px 5.5px;
+    border-radius: 5px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .method-badge.get { background: var(--green-soft); color: var(--green); }
+  .method-badge.post { background: rgba(175, 82, 222, 0.13); color: #AF52DE; }
+  :root[data-theme="dark"] .method-badge.post { background: rgba(191, 90, 242, 0.18); color: #BF5AF2; }
+
+  .inline-dot {
+    display: inline-block;
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    background: var(--text-tertiary);
+    margin-right: 5px;
+    vertical-align: middle;
+  }
+  .inline-dot.on { background: var(--green); box-shadow: 0 0 6px rgba(48, 209, 88, 0.65); }
+
+  .test-status.ok { color: var(--green); }
+  .test-status.err { color: var(--red); }
+
+  .recipe-steps {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .recipe-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
     font-size: 12px;
     color: var(--text-secondary);
-    line-height: 1.72;
+    line-height: 1.55;
   }
-  .recipe-box b { color: var(--text-primary); font-weight: 600; }
+  .recipe-step b { color: var(--text-primary); font-weight: 600; }
+  .step-num {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 680;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .recipe-foot {
+    padding: 9px 14px 11px;
+    border-top: 0.5px solid var(--separator);
+    font-size: 11px;
+    color: var(--text-tertiary);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .trigger-chip {
+    padding: 2px 7.5px;
+    border-radius: 99px;
+    background: var(--surface-inset);
+    color: var(--text-secondary);
+    font-size: 10.5px;
+    font-weight: 540;
+  }
 
   .code-snippet {
     font-family: "SF Mono", Consolas, monospace;
@@ -760,9 +844,15 @@
     color: var(--code-text);
     padding: 10px 12px;
     border-radius: 10px;
-    margin: 0 14px 13px;
+    margin: 0 14px 10px;
     word-break: break-all;
     user-select: text;
+  }
+  .snippet-note {
+    padding: 0 14px 12px;
+    font-size: 10.5px;
+    color: var(--text-tertiary);
+    line-height: 1.45;
   }
 
   .mini-seg {
@@ -1129,7 +1219,7 @@
         <div class="row">
           <div class="row-label">
             <strong>启用快捷指令接口</strong>
-            <span id="httpSubLabel">供同 Wi-Fi 下 iPhone 秒切触发</span>
+            <span><span class="inline-dot" id="httpStatusDot"></span><span id="httpSubLabel">供同 Wi-Fi 下 iPhone 秒切触发</span></span>
           </div>
           <label class="apple-switch">
             <input type="checkbox" id="cfgHttpEnabled" />
@@ -1144,43 +1234,77 @@
           <select class="apple-select" id="lanIpSelect"></select>
         </div>
         <div class="row">
-          <div class="row-label"><strong>监听端口</strong></div>
+          <div class="row-label">
+            <strong>监听端口</strong>
+            <span id="httpPortHint">默认 17321，修改后点底部保存生效</span>
+          </div>
           <input class="apple-input num" type="number" id="cfgHttpPort" min="1024" max="65535" />
         </div>
         <div class="row">
           <div class="row-label">
             <strong>鉴权 Token</strong>
-            <span class="token-val" id="tokenPreview">--</span>
+            <span class="token-val" id="tokenPreview">••••••••••••••••</span>
           </div>
-          <div style="display:flex; gap:6px;">
+          <div style="display:flex; gap:5px;">
+            <button class="pill-btn" id="btnToggleToken">显示</button>
             <button class="pill-btn" id="btnCopyToken">复制</button>
             <button class="pill-btn" id="btnResetToken">重置</button>
           </div>
         </div>
-      </div>
-
-      <div class="group-title">一键复制调用地址</div>
-      <div class="glass-card inset-group" id="endpointList"></div>
-
-      <div class="group-title">iPhone 快捷指令步骤</div>
-      <div class="glass-card inset-group">
-        <div class="recipe-box">
-          <b>1.</b> 获取 URL 内容 → 粘贴上方「切回手机」地址（GET / POST 均可）<br/>
-          <b>2.</b> 等待 → 0.4 秒（或在 iOS 直接进入下一步）<br/>
-          <b>3.</b> 设定播放目的地 → 选择你的 AirPods，可绑定至操作按钮或轻点背面
+        <div class="row">
+          <div class="row-label">
+            <strong>接口自检</strong>
+            <span class="test-status" id="httpTestResult">验证当前 IP、端口与 Token 鉴权</span>
+          </div>
+          <button class="pill-btn accent" id="btnTestApi">测试</button>
         </div>
       </div>
 
-      <div class="group-title">Windows 防火墙放行参考（仅提示，不自动修改）</div>
+      <div class="group-head">
+        <div class="group-title">一键复制调用地址</div>
+        <div class="mini-seg" id="authModeSeg">
+          <button class="active" data-auth-mode="query">URL 参数</button>
+          <button data-auth-mode="bearer">Bearer 头</button>
+        </div>
+      </div>
+      <div class="glass-card inset-group" id="endpointList"></div>
+
+      <div class="group-head">
+        <div class="group-title">iPhone 快捷指令步骤</div>
+        <div class="mini-seg" id="recipeSeg">
+          <button class="active" data-recipe="release">切回手机</button>
+          <button data-recipe="connect">切回电脑</button>
+          <button data-recipe="mode">切换降噪</button>
+        </div>
+      </div>
+      <div class="glass-card inset-group">
+        <div class="recipe-steps" id="recipeSteps"></div>
+        <div class="recipe-foot">
+          <span>推荐触发：</span>
+          <span class="trigger-chip">操作按钮</span>
+          <span class="trigger-chip">轻点背面</span>
+          <span class="trigger-chip">桌面 / 控制中心</span>
+          <span class="trigger-chip">App 自动化</span>
+        </div>
+      </div>
+
+      <div class="group-head">
+        <div class="group-title">Windows 防火墙参考</div>
+        <div class="mini-seg" id="fwModeSeg">
+          <button class="active" data-fw-mode="allow">放行规则</button>
+          <button data-fw-mode="remove">撤销规则</button>
+        </div>
+      </div>
       <div class="glass-card inset-group">
         <div class="row">
           <div class="row-label">
             <strong>管理员 PowerShell 命令</strong>
-            <span>仅在手机访问超时时按需执行</span>
+            <span>仅在手机访问超时时按需执行，软件不自动修改防火墙</span>
           </div>
           <button class="pill-btn accent" id="btnCopyFirewall">复制命令</button>
         </div>
         <div class="code-snippet" id="firewallCmd"></div>
+        <div class="snippet-note">若放行后仍超时，请检查路由器是否开启 AP 隔离、访客 Wi-Fi，或尝试切换上方其他网卡 IP。</div>
       </div>
     </section>
 
@@ -1316,6 +1440,10 @@
   let currentPayload = null;
   let selectedTheme = 'system';
   let dirty = false;
+  let tokenVisible = false;
+  let authMode = 'query';
+  let activeRecipe = 'release';
+  let fwMode = 'allow';
 
   function post(action, payload = {}) {
     if (window.ipc && window.ipc.postMessage) {
@@ -1331,17 +1459,25 @@
     window.__hudTimer = setTimeout(() => el.classList.remove('show'), 2400);
   }
 
+  function fallbackCopy(text, label) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showHud('已复制' + label);
+  }
+
   function copyText(text, label) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => showHud('已复制' + label));
+      navigator.clipboard.writeText(text)
+        .then(() => showHud('已复制' + label))
+        .catch(() => fallbackCopy(text, label));
     } else {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      showHud('已复制' + label);
+      fallbackCopy(text, label);
     }
   }
 
@@ -1395,35 +1531,167 @@
     }
   }
 
+  function renderTokenDisplay() {
+    if (!currentPayload) return;
+    const tok = currentPayload.config.api_token || '';
+    const el = document.getElementById('tokenPreview');
+    const btn = document.getElementById('btnToggleToken');
+    if (tokenVisible) {
+      el.textContent = tok || '--';
+      btn.textContent = '隐藏';
+    } else {
+      el.textContent = tok ? '••••••••••••' + tok.slice(-4) : '--';
+      btn.textContent = '显示';
+    }
+  }
+
   function renderEndpoints() {
     if (!currentPayload) return;
     const cfg = currentPayload.config;
+    const aap = (currentPayload.snapshot && currentPayload.snapshot.aap) || {};
     const ip = document.getElementById('lanIpSelect').value || '127.0.0.1';
     const base = `http://${ip}:${cfg.http_port}`;
-    const tok = encodeURIComponent(cfg.api_token);
-
-    const items = [
-      { title: '切回手机（极速释放）', url: `${base}/api/release?token=${tok}`, primary: true },
-      { title: '切回电脑（一键连接）', url: `${base}/api/connect?token=${tok}`, primary: false },
-      { title: '查询状态与电量', url: `${base}/api/status?token=${tok}`, primary: false },
-      { title: '切换降噪模式 (POST JSON)', url: `${base}/api/mode?token=${tok}`, primary: false },
-    ];
+    const q = authMode === 'query' ? `?token=${encodeURIComponent(cfg.api_token)}` : '';
 
     const list = document.getElementById('endpointList');
     list.innerHTML = '';
+
+    if (authMode === 'bearer') {
+      const headerVal = `Bearer ${cfg.api_token}`;
+      const hRow = document.createElement('div');
+      hRow.className = 'row';
+      const label = document.createElement('div');
+      label.className = 'row-label';
+      const st = document.createElement('strong');
+      st.textContent = 'Authorization 请求头值';
+      const sp = document.createElement('span');
+      sp.className = 'url-preview';
+      sp.textContent = tokenVisible ? headerVal : 'Bearer ••••••••••••' + (cfg.api_token || '').slice(-4);
+      label.appendChild(st);
+      label.appendChild(sp);
+      const b = document.createElement('button');
+      b.className = 'pill-btn accent';
+      b.textContent = '复制头';
+      b.addEventListener('click', () => copyText(headerVal, ' Bearer 请求头值'));
+      hRow.appendChild(label);
+      hRow.appendChild(b);
+      list.appendChild(hRow);
+    }
+
+    const items = [
+      {
+        method: 'POST/GET',
+        cls: '',
+        title: '切回手机（极速释放）',
+        url: `${base}/api/release${q}`,
+        primary: authMode === 'query',
+      },
+      {
+        method: 'POST/GET',
+        cls: '',
+        title: '切回电脑（一键连接）',
+        url: `${base}/api/connect${q}`,
+        primary: false,
+      },
+      {
+        method: 'GET',
+        cls: 'get',
+        title: '查询状态与电量',
+        url: `${base}/api/status${q}`,
+        primary: false,
+      },
+      {
+        method: 'POST',
+        cls: 'post',
+        title: aap.can_control_on_host ? '切换降噪模式' : '切换降噪模式（当前受限）',
+        url: `${base}/api/mode${q}`,
+        jsonBody: '{"mode":"anc"}',
+        primary: false,
+      },
+    ];
+
     items.forEach(item => {
       const row = document.createElement('div');
       row.className = 'row';
-      row.innerHTML = `
-        <div class="row-label">
-          <strong>${item.title}</strong>
-          <span class="url-preview" title="${item.url}">${item.url}</span>
-        </div>
-        <button class="pill-btn ${item.primary ? 'accent' : ''}">复制</button>
-      `;
-      row.querySelector('button').addEventListener('click', () => copyText(item.url, '「' + item.title + '」地址'));
+
+      const left = document.createElement('div');
+      left.className = 'row-label';
+      const titleLine = document.createElement('div');
+      titleLine.className = 'ep-title-line';
+      const badge = document.createElement('span');
+      badge.className = 'method-badge' + (item.cls ? ' ' + item.cls : '');
+      badge.textContent = item.method;
+      const strong = document.createElement('strong');
+      strong.textContent = item.title;
+      titleLine.appendChild(badge);
+      titleLine.appendChild(strong);
+
+      const urlSpan = document.createElement('span');
+      urlSpan.className = 'url-preview';
+      urlSpan.title = item.url;
+      urlSpan.textContent = item.url;
+
+      left.appendChild(titleLine);
+      left.appendChild(urlSpan);
+
+      const actions = document.createElement('div');
+      actions.style.cssText = 'display:flex; gap:5px; flex-shrink:0;';
+      if (item.jsonBody) {
+        const jb = document.createElement('button');
+        jb.className = 'pill-btn';
+        jb.textContent = 'JSON';
+        jb.title = item.jsonBody;
+        jb.addEventListener('click', () => copyText(item.jsonBody, '请求体示例'));
+        actions.appendChild(jb);
+      }
+      const btn = document.createElement('button');
+      btn.className = 'pill-btn' + (item.primary ? ' accent' : '');
+      btn.textContent = '复制';
+      btn.addEventListener('click', () => copyText(item.url, '「' + item.title + '」地址'));
+      actions.appendChild(btn);
+
+      row.appendChild(left);
+      row.appendChild(actions);
       list.appendChild(row);
     });
+  }
+
+  function renderRecipe() {
+    const aap = (currentPayload && currentPayload.snapshot && currentPayload.snapshot.aap) || {};
+    const recipes = {
+      release: [
+        '添加 <b>获取 URL 内容</b> → 粘贴上方「切回手机」地址（GET / POST 均可）；若用 Bearer 模式，在请求头添加 <b>Authorization</b>',
+        '添加 <b>等待</b> → 设为 <b>0.4 秒</b>（若 iOS 仅允许整数秒，可直接进入下一步）',
+        '添加 <b>设定播放目的地</b> → 选择你的 <b>AirPods</b>，立即把音频接回手机',
+      ],
+      connect: [
+        '添加 <b>获取 URL 内容</b> → 粘贴上方「切回电脑」地址（GET / POST 均可）',
+        '电脑端会自动拉起 <b>A2DP 立体声</b> 并将默认播放输出切换为 AirPods（无需额外等待步骤）',
+      ],
+      mode: [
+        '添加 <b>获取 URL 内容</b> → 粘贴上方 <b>/api/mode</b> 地址，方法选择 <b>POST</b>',
+        '请求体选 <b>JSON</b>，添加字段 <b>mode</b>，值填 <b>anc / transparency / adaptive / off</b>',
+        aap.can_control_on_host
+          ? '当前主机 AAP 通道就绪，可直接远程切换降噪模式'
+          : '提示：当前 Windows 未绑定内核级 AAP 驱动，该接口会如实返回 <b>501</b>；建议长按耳机柄切换',
+      ],
+    };
+
+    const box = document.getElementById('recipeSteps');
+    box.innerHTML = '';
+    (recipes[activeRecipe] || recipes.release).forEach((html, idx) => {
+      const div = document.createElement('div');
+      div.className = 'recipe-step';
+      div.innerHTML = `<span class="step-num">${idx + 1}</span><span>${html}</span>`;
+      box.appendChild(div);
+    });
+  }
+
+  function renderFirewallCmd() {
+    if (!currentPayload) return;
+    const allowCmd = currentPayload.firewall_cmd || '';
+    const removeCmd = currentPayload.firewall_remove_cmd || 'Remove-NetFirewallRule -DisplayName "AirSwitch LAN API"';
+    document.getElementById('firewallCmd').textContent = fwMode === 'remove' ? removeCmd : allowCmd;
   }
 
   function setThemeUI(theme) {
@@ -1455,6 +1723,15 @@
   window.__onToast = function(msg) {
     setBtBusy(false);
     showHud(msg);
+  };
+
+  window.__onHttpTestResult = function(res) {
+    const el = document.getElementById('httpTestResult');
+    const btn = document.getElementById('btnTestApi');
+    btn.disabled = false;
+    btn.textContent = '测试';
+    el.textContent = res && res.detail ? res.detail : '测试完成';
+    el.className = 'test-status ' + (res && res.ok ? 'ok' : 'err');
   };
 
   window.__updateAppState = function(payload) {
@@ -1539,11 +1816,15 @@
       }
     });
 
+    document.getElementById('httpStatusDot').classList.toggle('on', !!snap.http_running);
     document.getElementById('httpSubLabel').textContent = snap.http_running
-      ? `正在监听端口 ${cfg.http_port}`
+      ? `运行中 · 正在监听端口 ${cfg.http_port}`
       : '服务已停止';
-    document.getElementById('tokenPreview').textContent = cfg.api_token;
-    document.getElementById('firewallCmd').textContent = payload.firewall_cmd;
+    document.getElementById('httpPortHint').textContent =
+      `当前生效端口 ${cfg.http_port}，修改后点底部保存`;
+    renderTokenDisplay();
+    renderFirewallCmd();
+    renderRecipe();
 
     const ipSel = document.getElementById('lanIpSelect');
     const prevIp = ipSel.value;
@@ -1643,12 +1924,49 @@
   });
 
   document.getElementById('lanIpSelect').addEventListener('change', renderEndpoints);
+  document.getElementById('btnToggleToken').addEventListener('click', () => {
+    tokenVisible = !tokenVisible;
+    renderTokenDisplay();
+    renderEndpoints();
+  });
   document.getElementById('btnCopyToken').addEventListener('click', () => {
     if (currentPayload) copyText(currentPayload.config.api_token, ' Token');
   });
   document.getElementById('btnResetToken').addEventListener('click', () => post('regenerate_token'));
+  document.getElementById('btnTestApi').addEventListener('click', () => {
+    const btn = document.getElementById('btnTestApi');
+    const el = document.getElementById('httpTestResult');
+    const host = document.getElementById('lanIpSelect').value || '127.0.0.1';
+    btn.disabled = true;
+    btn.textContent = '测试中…';
+    el.textContent = `正在访问 ${host}…`;
+    el.className = 'test-status';
+    post('test_http_api', { host });
+  });
   document.getElementById('btnCopyFirewall').addEventListener('click', () => {
-    copyText(document.getElementById('firewallCmd').textContent, '防火墙放行命令');
+    const label = fwMode === 'remove' ? '撤销防火墙命令' : '防火墙放行命令';
+    copyText(document.getElementById('firewallCmd').textContent, label);
+  });
+  document.querySelectorAll('#authModeSeg button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      authMode = btn.dataset.authMode || 'query';
+      document.querySelectorAll('#authModeSeg button').forEach(b => b.classList.toggle('active', b === btn));
+      renderEndpoints();
+    });
+  });
+  document.querySelectorAll('#recipeSeg button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeRecipe = btn.dataset.recipe || 'release';
+      document.querySelectorAll('#recipeSeg button').forEach(b => b.classList.toggle('active', b === btn));
+      renderRecipe();
+    });
+  });
+  document.querySelectorAll('#fwModeSeg button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      fwMode = btn.dataset.fwMode || 'allow';
+      document.querySelectorAll('#fwModeSeg button').forEach(b => b.classList.toggle('active', b === btn));
+      renderFirewallCmd();
+    });
   });
 
   ['cfgHttpEnabled', 'cfgSetDefaultAudio', 'cfgPopupEnabled', 'cfgAutostart', 'cfgTargetDevice', 'cfgBleModelFilter'].forEach(id => {
